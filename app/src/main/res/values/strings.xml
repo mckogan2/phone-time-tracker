@@ -186,6 +186,7 @@
     <string name="settings_back">‹ Settings</string>
     <string name="tomorrow_label">Tomorrow: %1$s</string>
     <string name="earn_title">Earn more time</string>
+    <string name="row_math_count">Questions per session</string>
     <string name="row_extra">Time after it runs out</string>
     <string name="extra_short_questions">Questions</string>
     <string name="extra_short_minutes">+3 min</string>

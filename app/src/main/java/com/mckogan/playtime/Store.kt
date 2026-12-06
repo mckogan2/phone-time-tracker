@@ -170,6 +170,24 @@ class Store(context: Context) {
 
     fun markExtraMinutesTaken(kidId: String) = prefs.edit().putString("extra_taken_$kidId", today()).apply()
 
+    /** Questions in one solving session, 1 to 10. Set by a parent; synced to all phones. */
+    var mathSessionQuestions: Int
+        get() = prefs.getInt(KEY_MATH_QUESTIONS, MATH_SESSION_QUESTIONS_DEFAULT).coerceIn(1, 10)
+        set(value) {
+            prefs.edit().putInt(KEY_MATH_QUESTIONS, value.coerceIn(1, 10)).apply()
+            sharedChanged()
+        }
+
+    /** The solving session in progress for a kid, kept so a screen lock doesn't start it over. */
+    fun mathSession(kidId: String): JSONObject? =
+        prefs.getString("math_session_$kidId", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    fun saveMathSession(kidId: String, session: JSONObject?) {
+        val e = prefs.edit()
+        if (session == null) e.remove("math_session_$kidId") else e.putString("math_session_$kidId", session.toString())
+        e.apply()
+    }
+
     var kidLockMode: String
         get() = prefs.getString(KEY_KID_LOCK, LOCK_OFF) ?: LOCK_OFF
         set(value) {
@@ -622,6 +640,7 @@ class Store(context: Context) {
         "excludedGames" to excludedGames().toList(),
         "kidLockMode" to kidLockMode,
         "extraMethod" to extraMethod,
+        "mathSessionQuestions" to mathSessionQuestions,
         "pinHash" to prefs.getString(KEY_PIN_HASH, null),
         "pinSalt" to prefs.getString(KEY_PIN_SALT, null),
         "protectSettings" to protectSettings,
@@ -640,6 +659,7 @@ class Store(context: Context) {
         (data["excludedGames"] as? List<*>)?.let { e.putStringSet(KEY_EXCLUDED_GAMES, it.filterIsInstance<String>().toSet()) }
         (data["kidLockMode"] as? String)?.let { e.putString(KEY_KID_LOCK, it) }
         (data["extraMethod"] as? String)?.let { e.putString(KEY_EXTRA_METHOD, it) }
+        (data["mathSessionQuestions"] as? Number)?.let { e.putInt(KEY_MATH_QUESTIONS, it.toInt().coerceIn(1, 10)) }
         val pinHash = data["pinHash"] as? String
         val pinSalt = data["pinSalt"] as? String
         if (pinHash != null && pinSalt != null) e.putString(KEY_PIN_HASH, pinHash).putString(KEY_PIN_SALT, pinSalt)
@@ -679,7 +699,7 @@ class Store(context: Context) {
 
         /** Each right answer in a session gives this much time. A session is 10 questions, 2 sessions a day. */
         const val MATH_STEP_MS = 30_000L
-        const val MATH_SESSION_QUESTIONS = 10
+        const val MATH_SESSION_QUESTIONS_DEFAULT = 1
         const val MATH_SESSIONS_PER_DAY = 2
         const val DEFAULT_MINUTES = 45
         const val SETTINGS_UNLOCK_MS = 5 * MINUTE_MS
@@ -751,6 +771,7 @@ class Store(context: Context) {
         private const val KEY_SETTINGS_UNTIL = "settings_until"
         private const val KEY_KID_LOCK = "kid_lock_mode"
         private const val KEY_EXTRA_METHOD = "extra_method"
+        private const val KEY_MATH_QUESTIONS = "math_session_questions"
         const val EXTRA_METHOD_QUESTIONS = "questions"
         const val EXTRA_METHOD_MINUTES = "minutes"
         /** Minutes given by the "+3 minutes" method, once a day. */

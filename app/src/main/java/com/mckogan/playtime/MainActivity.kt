@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import org.json.JSONArray
+import org.json.JSONObject
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -195,10 +197,11 @@ class MainActivity : Activity() {
     /** After the time is up: a session of 10 questions. Each right answer is 30 seconds, given when the session ends. */
     private fun earnPanel(root: LinearLayout, kid: Kid) {
         if (store.extraMethod == Store.EXTRA_METHOD_MINUTES) return minutesPanel(root, kid)
+        restoreMath(kid)
         val card = Ui.card(this)
         val sessions = store.sessionsToday(kid.id)
         val left = store.remainingMs(kid)
-        val total = Store.MATH_SESSION_QUESTIONS
+        val total = store.mathSessionQuestions
         card.add(Ui.text(this, getString(R.string.earn_title), 20f, bold = true, center = true))
         card.add(
             Ui.text(this, getString(R.string.earn_sessions_today, sessions, Store.MATH_SESSIONS_PER_DAY), 15f, Ui.MUTED, center = true),
@@ -209,6 +212,8 @@ class MainActivity : Activity() {
                 reason = null
                 blockedGame = null
                 mathResults.clear()
+                mathQuestion = null
+                store.saveMathSession(kid.id, null)
                 render()
             }, topMarginDp = 12)
         }
@@ -224,6 +229,7 @@ class MainActivity : Activity() {
                     card.add(Ui.button(this, getString(R.string.earn_next), Ui.ACCENT) {
                         mathResults.clear()
                         mathQuestion = MathPuzzle.make(kid.mathLevel)
+                        persistMath(kid)
                         render()
                     }, topMarginDp = 12)
                 }
@@ -283,11 +289,37 @@ class MainActivity : Activity() {
         root.add(card, topMarginDp = 16)
     }
 
+    /** Keeps the session in progress, so a screen lock or restart doesn't start it over. */
+    private fun persistMath(kid: Kid) {
+        val session = JSONObject().put("day", store.today()).put("results", JSONArray(mathResults))
+        mathQuestion?.let { q ->
+            session.put("text", q.text).put("answer", q.answer)
+            q.options?.let { session.put("options", JSONArray(it)) }
+        }
+        store.saveMathSession(kid.id, session)
+    }
+
+    /** Picks up a session that was in progress before the screen locked or the app restarted. */
+    private fun restoreMath(kid: Kid) {
+        if (mathResults.isNotEmpty() || mathQuestion != null) return
+        val session = store.mathSession(kid.id) ?: return
+        if (session.optString("day") != store.today()) {
+            store.saveMathSession(kid.id, null)
+            return
+        }
+        val results = session.optJSONArray("results") ?: return
+        for (i in 0 until results.length()) mathResults.add(results.getBoolean(i))
+        if (session.has("text")) {
+            val options = session.optJSONArray("options")?.let { a -> List(a.length()) { a.getString(it) } }
+            mathQuestion = MathPuzzle.Question(session.getString("text"), session.getString("answer"), options)
+        }
+    }
+
     /** Ten circles: green for a right answer, red for a wrong one, grey for questions not yet answered. */
     private fun dotsRow(): LinearLayout {
         val row = Ui.row(this)
         row.gravity = Gravity.CENTER
-        for (i in 0 until Store.MATH_SESSION_QUESTIONS) {
+        for (i in 0 until store.mathSessionQuestions) {
             val color = when (mathResults.getOrNull(i)) {
                 true -> GREEN
                 false -> Ui.DANGER
@@ -329,12 +361,13 @@ class MainActivity : Activity() {
         mathAnswer = ""
         mathResults.add(right)
         if (right) Ui.tick(this) else Voice.buzz(this)
-        if (mathResults.size >= Store.MATH_SESSION_QUESTIONS) {
+        if (mathResults.size >= store.mathSessionQuestions) {
             store.finishSession(kid.id, mathResults.count { it } * Store.MATH_STEP_MS)
             Sync.flush(this)
         } else {
             mathQuestion = MathPuzzle.make(kid.mathLevel)
         }
+        persistMath(kid)
         render()
     }
 

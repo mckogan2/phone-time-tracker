@@ -519,6 +519,11 @@ class ParentActivity : Activity() {
                 render()
             }
         }
+        val count = store.mathSessionQuestions
+        settingsRow(group, "🔢", getString(R.string.row_math_count), count.toString()) {
+            store.mathSessionQuestions = if (count >= 10) 1 else count + 1
+            render()
+        }
     }
 
     private fun phonePage(root: LinearLayout) {
