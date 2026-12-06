@@ -701,7 +701,6 @@ class Store(context: Context) {
         const val MATH_STEP_MS = 30_000L
         const val MATH_SESSION_QUESTIONS = 10
         const val MATH_SESSIONS_PER_DAY_DEFAULT = 1
-        const val MATH_SESSIONS_PER_DAY = 2
         const val DEFAULT_MINUTES = 45
         const val SETTINGS_UNLOCK_MS = 5 * MINUTE_MS
         const val MY_APP_COOLDOWN_MS = 10 * MINUTE_MS
