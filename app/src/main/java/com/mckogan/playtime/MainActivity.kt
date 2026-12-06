@@ -201,10 +201,10 @@ class MainActivity : Activity() {
         val card = Ui.card(this)
         val sessions = store.sessionsToday(kid.id)
         val left = store.remainingMs(kid)
-        val total = store.mathSessionQuestions
+        val total = Store.MATH_SESSION_QUESTIONS
         card.add(Ui.text(this, getString(R.string.earn_title), 20f, bold = true, center = true))
         card.add(
-            Ui.text(this, getString(R.string.earn_sessions_today, sessions, Store.MATH_SESSIONS_PER_DAY), 15f, Ui.MUTED, center = true),
+            Ui.text(this, getString(R.string.earn_sessions_today, sessions, store.mathSessionsPerDay), 15f, Ui.MUTED, center = true),
             topMarginDp = 4,
         )
         if (left > 0) {
@@ -225,7 +225,7 @@ class MainActivity : Activity() {
                     topMarginDp = 16,
                 )
                 card.add(dotsRow(), topMarginDp = 12)
-                if (left <= 0 && sessions < Store.MATH_SESSIONS_PER_DAY) {
+                if (left <= 0 && sessions < store.mathSessionsPerDay) {
                     card.add(Ui.button(this, getString(R.string.earn_next), Ui.ACCENT) {
                         mathResults.clear()
                         mathQuestion = MathPuzzle.make(kid.mathLevel)
@@ -234,7 +234,7 @@ class MainActivity : Activity() {
                     }, topMarginDp = 12)
                 }
             }
-            sessions >= Store.MATH_SESSIONS_PER_DAY -> {
+            sessions >= store.mathSessionsPerDay -> {
                 card.add(Ui.text(this, getString(R.string.earn_done_today), 18f, center = true), topMarginDp = 16)
             }
             else -> {
@@ -319,7 +319,7 @@ class MainActivity : Activity() {
     private fun dotsRow(): LinearLayout {
         val row = Ui.row(this)
         row.gravity = Gravity.CENTER
-        for (i in 0 until store.mathSessionQuestions) {
+        for (i in 0 until Store.MATH_SESSION_QUESTIONS) {
             val color = when (mathResults.getOrNull(i)) {
                 true -> GREEN
                 false -> Ui.DANGER
@@ -361,7 +361,7 @@ class MainActivity : Activity() {
         mathAnswer = ""
         mathResults.add(right)
         if (right) Ui.tick(this) else Voice.buzz(this)
-        if (mathResults.size >= store.mathSessionQuestions) {
+        if (mathResults.size >= Store.MATH_SESSION_QUESTIONS) {
             store.finishSession(kid.id, mathResults.count { it } * Store.MATH_STEP_MS)
             Sync.flush(this)
         } else {
