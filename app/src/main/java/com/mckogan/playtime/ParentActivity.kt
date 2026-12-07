@@ -230,13 +230,13 @@ class ParentActivity : Activity() {
         val open = store.sectionOpen(KEY_PROTECTION, false)
         val current = modes.first { it.first == store.kidLockMode }
         settingsGroup(root, R.string.section_protection) { group ->
-            settingsRow(group, current.third, getString(current.second), if (open) "▾" else "▸") {
+            settingsRow(group, current.third, getString(current.second), getString(if (open) R.string.protection_close else R.string.protection_change)) {
                 store.setSectionOpen(KEY_PROTECTION, !open)
                 render()
             }
             if (open) {
-                for ((mode, labelRes, icon) in modes) {
-                    settingsRow(group, icon, getString(labelRes), if (store.kidLockMode == mode) "✓" else "") {
+                for ((mode, labelRes, _) in modes) {
+                    choiceRow(group, getString(labelRes), store.kidLockMode == mode) {
                         store.kidLockMode = mode
                         store.setSectionOpen(KEY_PROTECTION, false)
                         render()
@@ -247,11 +247,11 @@ class ParentActivity : Activity() {
         if (open) root.add(Ui.text(this, getString(R.string.protection_hint), 14f, Ui.MUTED), topMarginDp = 6)
     }
 
-    /** One line per child: minutes played today and on which games (all family phones). */
+    /** Games: on/off switches, and rows that open a choice. Same pattern as the rest of the parent screen. */
     private fun gamesTab(root: LinearLayout) {
         settingsGroup(root, R.string.section_games) { group ->
-            settingsRow(group, "🔍", getString(R.string.auto_games), getString(if (store.autoGames) R.string.value_on else R.string.value_off)) {
-                store.autoGames = !store.autoGames
+            switchRow(group, getString(R.string.auto_games), store.autoGames) {
+                store.autoGames = it
                 render()
             }
             settingsRow(group, "🎮", getString(R.string.choose_games), store.games().size.toString()) { chooseGames() }
@@ -263,8 +263,8 @@ class ParentActivity : Activity() {
 
         // Allowed hours: games are blocked outside them, even with time left.
         settingsGroup(root, R.string.section_hours) { group ->
-            settingsRow(group, "⏰", getString(R.string.hours_switch), getString(if (store.hoursEnabled) R.string.value_on else R.string.value_off)) {
-                store.hoursEnabled = !store.hoursEnabled
+            switchRow(group, getString(R.string.hours_switch), store.hoursEnabled) {
+                store.hoursEnabled = it
                 render()
             }
             if (store.hoursEnabled) {
@@ -406,6 +406,59 @@ class ParentActivity : Activity() {
         root.add(group, topMarginDp = 8)
     }
 
+    /** The standard stepper: a title, the value, and two buttons (for example −5 and +5). */
+    private fun stepperRow(title: String, value: String, minusLabel: String, plusLabel: String, onMinus: (View) -> Unit, onPlus: (View) -> Unit): LinearLayout {
+        val row = Ui.row(this).apply {
+            setPadding(dp(12), dp(8), dp(8), dp(8))
+            background = Ui.rounded(Ui.TRACK, 14, this@ParentActivity)
+        }
+        row.addView(Ui.text(this, title, 15f, bold = true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(stepButton(minusLabel, onMinus))
+        row.addView(Ui.text(this, value, 16f, bold = true, center = true), LinearLayout.LayoutParams(dp(84), LinearLayout.LayoutParams.WRAP_CONTENT))
+        row.addView(stepButton(plusLabel, onPlus))
+        return row
+    }
+
+    private fun stepButton(label: String, onClick: (View) -> Unit): View =
+        Ui.button(this, label, Ui.CARD, 16f) {}.apply {
+            setOnClickListener { onClick(this) }
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            ellipsize = null
+            maxLines = 1
+        }
+
+    /** A choice: a filled circle marks the one that is on. */
+    private fun choiceRow(group: LinearLayout, title: String, selected: Boolean, onClick: () -> Unit) {
+        addDivider(group)
+        val row = Ui.row(this).apply {
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setOnClickListener { onClick() }
+        }
+        row.addView(Ui.text(this, title, 16f, bold = selected), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(Ui.text(this, if (selected) "●" else "○", 22f, if (selected) Ui.ACCENT else Ui.MUTED))
+        group.addView(row)
+    }
+
+    /** An on/off setting with a switch. */
+    private fun switchRow(group: LinearLayout, title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        addDivider(group)
+        val row = Ui.row(this).apply { setPadding(dp(16), dp(6), dp(8), dp(6)) }
+        row.addView(Ui.text(this, title, 16f, bold = true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(Ui.switch(this).apply {
+            isChecked = checked
+            setOnCheckedChangeListener { _, on -> onChange(on) }
+        })
+        group.addView(row)
+    }
+
+    private fun addDivider(group: LinearLayout) {
+        if (group.childCount == 0) return
+        group.addView(
+            View(this).apply { setBackgroundColor(Ui.TRACK) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply { marginStart = dp(16) },
+        )
+    }
+
     private fun settingsRow(group: LinearLayout, icon: String, title: String, value: String, onClick: () -> Unit) {
         if (group.childCount > 0) {
             group.addView(View(this).apply { setBackgroundColor(Ui.TRACK) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
@@ -507,23 +560,29 @@ class ParentActivity : Activity() {
     /** What a kid gets when their time runs out: solving questions, or +3 minutes once a day. */
     private fun extraPage(root: LinearLayout) {
         pageTitle(root, R.string.row_extra)
-        val group = Ui.column(this).apply { background = Ui.rounded(Ui.CARD, 20, this@ParentActivity) }
-        root.add(group, topMarginDp = 8)
+        val methods = Ui.column(this).apply { background = Ui.rounded(Ui.CARD, 20, this@ParentActivity) }
+        root.add(methods, topMarginDp = 8)
         for ((method, label) in listOf(
             Store.EXTRA_METHOD_QUESTIONS to R.string.extra_questions_long,
             Store.EXTRA_METHOD_MINUTES to R.string.extra_minutes_long,
         )) {
-            val selected = store.extraMethod == method
-            settingsRow(group, if (method == Store.EXTRA_METHOD_QUESTIONS) "🧮" else "⏱", getString(label), if (selected) "✓" else "") {
+            choiceRow(methods, getString(label), store.extraMethod == method) {
                 store.extraMethod = method
                 render()
             }
         }
-        val perDay = store.mathSessionsPerDay
-        settingsRow(group, "🔢", getString(R.string.row_math_sessions), perDay.toString()) {
-            store.mathSessionsPerDay = if (perDay >= 5) 1 else perDay + 1
-            render()
+        val rounds = Ui.column(this).apply {
+            background = Ui.rounded(Ui.CARD, 20, this@ParentActivity)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
+        root.add(rounds, topMarginDp = 16)
+        rounds.add(
+            stepperRow(
+                getString(R.string.row_math_sessions), store.mathSessionsPerDay.toString(), "−1", "+1",
+                { _ -> store.mathSessionsPerDay = store.mathSessionsPerDay - 1; render() },
+                { _ -> store.mathSessionsPerDay = store.mathSessionsPerDay + 1; render() },
+            ),
+        )
     }
 
     private fun phonePage(root: LinearLayout) {
@@ -688,7 +747,7 @@ class ParentActivity : Activity() {
         }
     }
 
-    private fun section(title: String) = Ui.text(this, title, 20f, Ui.ACCENT, bold = true)
+    private fun section(title: String) = Ui.text(this, title, 13f, Ui.MUTED, bold = true)
 
     /** ➕ / ➖: the time changes; the button bounces, the phone ticks, and a line says what it is now. */
     private fun adjustTime(kid: Kid, view: View, minutes: Int) {
@@ -715,81 +774,64 @@ class ParentActivity : Activity() {
     }
 
     /** One kid: photo, name, and four icon buttons. The time is on the main screen. */
+    /** One kid: the time left, a Today and a Tomorrow stepper, and two text links. */
     private fun kidCard(kid: Kid, playing: Boolean): LinearLayout {
         val card = Ui.card(this)
+        val remaining = store.remainingMs(kid)
 
         val header = Ui.row(this)
-        header.addView(Ui.kidAvatar(this, kid, Ui.kid(kid.color), 60).apply { setOnClickListener { choosePhoto(kid) } })
-        header.addView(
-            Ui.text(this, kid.name + if (playing) "  " + getString(R.string.playing_badge) else "", 24f, Ui.kid(kid.color), bold = true)
-                .apply { setPadding(dp(14), 0, 0, 0) },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        card.add(header)
-        val remaining = store.remainingMs(kid)
-        card.add(
+        header.addView(Ui.kidAvatar(this, kid, Ui.kid(kid.color), 56).apply { setOnClickListener { choosePhoto(kid) } })
+        val names = Ui.column(this).apply { setPadding(dp(14), 0, 0, 0) }
+        names.add(Ui.text(this, kid.name + if (playing) "  " + getString(R.string.playing_badge) else "", 22f, Ui.kid(kid.color), bold = true))
+        names.add(
             Ui.text(
                 this,
                 if (remaining > 0) getString(R.string.time_left, Ui.formatMinutes(this, remaining)) else getString(R.string.done_today),
                 16f,
                 Ui.MUTED,
-                bold = true,
             ),
-            topMarginDp = 6,
+            topMarginDp = 2,
         )
-        if (store.missingSecret(kid)) {
-            card.add(Ui.text(this, getString(R.string.no_secret_set), 14f, Ui.DANGER), topMarginDp = 6)
-        }
+        header.addView(names, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        card.add(header)
+        if (store.missingSecret(kid)) card.add(Ui.text(this, getString(R.string.no_secret_set), 14f, Ui.DANGER), topMarginDp = 6)
 
-        val icons = Ui.row(this)
-        fun icon(label: String, description: String, color: Int, onClick: (View) -> Unit) =
-            Ui.button(this, label, color, 18f) {}.apply {
-                setOnClickListener { onClick(this) }
-                contentDescription = description
-                // Icon only: small padding, and never shorten the icon to "…".
-                setPadding(0, dp(8), 0, dp(8))
-                ellipsize = null
-                maxLines = 1
-            }
-
-        icons.addView(icon("+5", getString(R.string.bonus_plus), Ui.ACCENT) { view -> adjustTime(kid, view, 5) }, weighted())
-        icons.addView(icon("−5", getString(R.string.bonus_minus), Ui.TRACK) { view -> adjustTime(kid, view, -5) }, weighted(leftMarginDp = 8))
-        icons.addView(icon("✏️", getString(R.string.edit), Ui.TRACK) { editKid(kid) }, weighted(leftMarginDp = 8))
-        if (playing) {
-            icons.addView(icon("⏹️", getString(R.string.stop_now), Ui.TRACK) {
-                store.pause()
-                render()
-            }, weighted(leftMarginDp = 8))
-        } else {
-            icons.addView(icon("🔄", getString(R.string.reset_today), Ui.TRACK) {
-                store.resetToday(kid.id)
-                render()
-            }, weighted(leftMarginDp = 8))
-            icons.addView(icon("🗑️", getString(R.string.remove), Ui.TRACK) { confirmRemove(kid) }, weighted(leftMarginDp = 8))
-        }
-        card.add(icons, topMarginDp = 14)
-
+        card.add(
+            stepperRow(
+                getString(R.string.stepper_today), Ui.formatMinutes(this, remaining), "−5", "+5",
+                { view -> adjustTime(kid, view, -5) },
+                { view -> adjustTime(kid, view, 5) },
+            ),
+            topMarginDp = 12,
+        )
         // Tomorrow only: take time off (or give it) for the next day, e.g. after a bad afternoon.
-        val tomorrow = Ui.row(this)
-        tomorrow.addView(
-            Ui.text(this, getString(R.string.tomorrow_label, Ui.formatMinutes(this, store.allowanceMinutes(kid, store.tomorrowDay()) * Store.MINUTE_MS)), 15f, Ui.MUTED),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        val tomorrowLeft = store.allowanceMinutes(kid, store.tomorrowDay()) * Store.MINUTE_MS
+        card.add(
+            stepperRow(
+                getString(R.string.stepper_tomorrow), Ui.formatMinutes(this, tomorrowLeft), "−5", "+5",
+                { _ -> store.changeTomorrow(kid.id, -5); Ui.tick(this); render() },
+                { _ -> store.changeTomorrow(kid.id, 5); Ui.tick(this); render() },
+            ),
+            topMarginDp = 8,
         )
-        for ((label, minutes) in listOf("−5" to -5, "+5" to 5)) {
-            tomorrow.addView(
-                Ui.button(this, label, Ui.TRACK, 15f) {
-                    store.changeTomorrow(kid.id, minutes)
-                    Ui.tick(this)
-                    render()
-                }.apply { setPadding(dp(14), dp(6), dp(14), dp(6)) },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    marginStart = dp(8)
-                },
-            )
+
+        // Two actions at most. Remove is in the edit dialog.
+        val links = Ui.row(this)
+        links.addView(linkText(getString(R.string.edit)) { editKid(kid) }, weighted())
+        if (playing) {
+            links.addView(linkText(getString(R.string.stop_now)) { store.pause(); render() }, weighted())
+        } else {
+            links.addView(linkText(getString(R.string.reset_today)) { store.resetToday(kid.id); render() }, weighted())
         }
-        card.add(tomorrow, topMarginDp = 10)
+        card.add(links, topMarginDp = 8)
         return card
     }
+
+    private fun linkText(label: String, onClick: () -> Unit): TextView =
+        Ui.text(this, label, 15f, Ui.ACCENT, bold = true, center = true).apply {
+            setPadding(0, dp(12), 0, dp(12))
+            setOnClickListener { onClick() }
+        }
 
     private fun weighted(leftMarginDp: Int = 0) =
         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(leftMarginDp) }
@@ -868,6 +910,7 @@ class ParentActivity : Activity() {
                 render()
             }
             .setNegativeButton(R.string.cancel, null)
+            .apply { if (kid != null) setNeutralButton(R.string.remove) { _, _ -> confirmRemove(kid) } }
             .show()
     }
 

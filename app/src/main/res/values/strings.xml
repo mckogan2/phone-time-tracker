@@ -186,6 +186,10 @@
     <string name="settings_back">‹ Settings</string>
     <string name="tomorrow_label">Tomorrow: %1$s</string>
     <string name="earn_title">Earn more time</string>
+    <string name="stepper_today">Today</string>
+    <string name="stepper_tomorrow">Tomorrow</string>
+    <string name="protection_change">Change</string>
+    <string name="protection_close">Close</string>
     <string name="row_math_sessions">Solving sessions per day</string>
     <string name="row_extra">Time after it runs out</string>
     <string name="extra_short_questions">Questions</string>

@@ -190,6 +190,10 @@
     <string name="settings_back">‹ הגדרות</string>
     <string name="tomorrow_label">מחר: %1$s</string>
     <string name="earn_title">לקבל עוד זמן</string>
+    <string name="stepper_today">היום</string>
+    <string name="stepper_tomorrow">מחר</string>
+    <string name="protection_change">שינוי</string>
+    <string name="protection_close">סגירה</string>
     <string name="row_math_sessions">סבבי פתרון בכל יום</string>
     <string name="row_extra">זמן אחרי שהזמן נגמר</string>
     <string name="extra_short_questions">שאלות</string>
