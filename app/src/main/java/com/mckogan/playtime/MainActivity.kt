@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import org.json.JSONArray
 import org.json.JSONObject
 import android.widget.ImageView
@@ -36,6 +37,8 @@ class MainActivity : Activity() {
         Ui.applyTheme(this)
         createdDark = Ui.dark
         super.onCreate(savedInstanceState)
+        // Draw behind the status and navigation bars on every Android version; the bars get our colors.
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         store = Store(this)
         if (!store.onboarded) {
             startActivity(Intent(this, WelcomeActivity::class.java))
@@ -94,7 +97,8 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
-        val root = Ui.column(this, 20)
+        M3.styleWindow(this)
+        val root = Ui.column(this).apply { setPaddingRelative(dp(16), dp(8), dp(16), dp(24)) }
         val active = store.activeKid()
 
         val (title, subtitle) = when (reason) {
@@ -111,61 +115,40 @@ class MainActivity : Activity() {
         // After the time is up, the kid can solve questions to earn more (see earnPanel).
         val earnKid = store.kid(blockedKidId)?.takeIf { reason == REASON_TIME_UP && store.gamesAllowedNow() }
         if (earnKid != null) {
-            root.add(Ui.text(this, title, 30f, bold = true, center = true))
-            root.add(Ui.text(this, subtitle, 16f, Ui.MUTED, center = true), topMarginDp = 4)
+            header(root, title, subtitle, refresh = false)
             earnPanel(root, earnKid)
-            setContentView(ScrollView(this).apply {
-                setBackgroundColor(Ui.BG)
-                isFillViewport = true
-                addView(root)
-            })
+            show(root)
             return
         }
 
-        root.add(Ui.text(this, title, 30f, bold = true, center = true))
-        root.add(Ui.text(this, subtitle, 16f, Ui.MUTED, center = true), topMarginDp = 4)
-        // Refresh: the time on this screen only updates when it is drawn again.
-        root.add(Ui.button(this, "🔄", Ui.TRACK, 22f) {}.apply {
-            contentDescription = getString(R.string.refresh_time)
-            setPadding(dp(20), dp(10), dp(20), dp(10))
-            setOnClickListener {
-                Sync.flush(this@MainActivity)
-                Ui.tick(this@MainActivity)
-                Ui.bounce(this)
-                Toast.makeText(this@MainActivity, getString(R.string.refresh_done), Toast.LENGTH_SHORT).show()
-                window.decorView.postDelayed({ render() }, 150)
-            }
-        }, topMarginDp = 12)
+        header(root, title, subtitle, refresh = true)
 
         if (!GuardService.isReady(this)) {
-            val banner = Ui.card(this, Ui.WARN_BG)
-            banner.add(Ui.text(this, getString(R.string.setup_needed), 15f))
-            root.add(banner, topMarginDp = 16)
+            root.add(banner(R.drawable.ic_error, getString(R.string.setup_needed), M3.errorContainer, M3.onErrorContainer), topMarginDp = 16)
         }
-
         if (!store.gamesAllowedNow() && reason != REASON_HOURS) {
-            val banner = Ui.card(this, Ui.HOURS_BG)
-            banner.add(Ui.text(this, GuardService.hoursClosedText(this, store), 17f, bold = true, center = true))
-            root.add(banner, topMarginDp = 16)
+            root.add(
+                banner(R.drawable.ic_schedule, GuardService.hoursClosedText(this, store), M3.secondaryContainer, M3.onSecondaryContainer),
+                topMarginDp = 16,
+            )
         }
-
         if (store.parentPlaying()) {
-            val banner = Ui.card(this, Ui.INFO_BG)
-            banner.add(Ui.text(this, Ui.parentPlayingText(this, store), 16f, bold = true))
-            banner.add(Ui.button(this, getString(R.string.parent_playing_end), Ui.MUTED, 16f) {
+            root.add(banner(
+                R.drawable.ic_lock, Ui.parentPlayingText(this, store), M3.primaryContainer, M3.onPrimaryContainer,
+                getString(R.string.parent_playing_end),
+            ) {
                 store.parentPlayingUntil = 0L
                 render()
-            }, topMarginDp = 8)
-            root.add(banner, topMarginDp = 16)
+            }, topMarginDp = 16)
         }
 
-        for (kid in store.kids()) root.add(kidCard(kid, active), topMarginDp = 16)
+        for (kid in store.kids()) root.add(kidCard(kid, active), topMarginDp = 12)
 
         // A game was opened and no one is playing yet: a parent can just play it (fingerprint, no time).
         val game = blockedGame
         // Outside game hours a parent can play a kids' game (no time limit, until the screen turns off).
         if (game != null && (reason == REASON_WHO || reason == REASON_HOURS)) {
-            root.add(Ui.button(this, getString(R.string.parent_plays_now), Ui.MUTED) {
+            root.add(M3.button(this, getString(R.string.parent_plays_now), M3.Style.OUTLINED, R.drawable.ic_lock, 16f, 52) {
                 startActivityForResult(
                     Intent(this, PinActivity::class.java).putExtra(PinActivity.EXTRA_MODE, PinActivity.MODE_VERIFY),
                     REQUEST_PARENT,
@@ -173,42 +156,105 @@ class MainActivity : Activity() {
             }, topMarginDp = 16)
         }
 
-        if (active != null && blockedGame == null) root.add(gamePicker(), topMarginDp = 20)
+        if (active != null && blockedGame == null) gamePicker(root)
 
-        val parents = Ui.text(this, getString(R.string.parents_button), 16f, Ui.MUTED, center = true).apply {
-            val p = dp(16)
-            setPadding(p, p, p, p)
-            setOnClickListener {
-                startActivity(
-                    Intent(this@MainActivity, PinActivity::class.java)
-                        .putExtra(PinActivity.EXTRA_MODE, PinActivity.MODE_PARENT)
-                )
-            }
-        }
-        root.add(parents, topMarginDp = 24)
-
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Ui.BG)
-            addView(root)
+        val parents = Ui.row(this).apply { gravity = Gravity.CENTER }
+        parents.addView(M3.button(this, getString(R.string.parents_entry), M3.Style.TEXT, R.drawable.ic_lock) {
+            startActivity(
+                Intent(this@MainActivity, PinActivity::class.java)
+                    .putExtra(PinActivity.EXTRA_MODE, PinActivity.MODE_PARENT)
+            )
         })
+        root.add(parents, topMarginDp = 24)
+        show(root)
     }
 
-    /** Time's up: once a day, "3 more minutes?" with big ✅ / ❌ (and a voice, if recorded). */
+    /** Puts [root] on screen, scrolling, with room for the status and navigation bars. */
+    private fun show(root: LinearLayout) {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setBackgroundColor(M3.surface)
+            addView(root)
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            scroll.setOnApplyWindowInsetsListener { v, insets ->
+                v.setPadding(0, M3.topInset(insets), 0, M3.bottomInset(insets))
+                insets
+            }
+        }
+        setContentView(scroll)
+    }
+
+    /** Big title and a line under it; the refresh button sits at the end. */
+    private fun header(root: LinearLayout, title: String, subtitle: String, refresh: Boolean) {
+        val row = Ui.row(this).apply { gravity = Gravity.TOP }
+        val texts = Ui.column(this)
+        texts.addView(M3.text(this, title, 28f))
+        texts.addView(
+            M3.text(this, subtitle, 16f, M3.onSurfaceVariant),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(4)
+            },
+        )
+        row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        // Refresh: the time on this screen only updates when it is drawn again.
+        if (refresh) {
+            row.addView(M3.iconButton(this, R.drawable.ic_refresh, getString(R.string.refresh_time)) { button ->
+                Sync.flush(this)
+                Ui.tick(this)
+                Ui.bounce(button)
+                Toast.makeText(this, getString(R.string.refresh_done), Toast.LENGTH_SHORT).show()
+                window.decorView.postDelayed({ render() }, 150)
+            })
+        }
+        root.add(row, topMarginDp = 16)
+    }
+
+    /** A colored notice: icon, message, and an optional text button. */
+    private fun banner(iconRes: Int, message: String, bg: Int, fg: Int, action: String? = null, onAction: (() -> Unit)? = null): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = M3.shape(this@MainActivity, bg, 16)
+            setPaddingRelative(dp(16), dp(16), dp(8), dp(if (action != null) 8 else 16))
+        }
+        box.addView(M3.icon(this, iconRes, fg).apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(12)
+        })
+        val texts = Ui.column(this)
+        texts.addView(M3.text(this, message, 15f, fg, medium = true))
+        if (action != null && onAction != null) {
+            texts.addView(M3.button(this, action, M3.Style.TEXT, onClick = onAction), LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { gravity = Gravity.END })
+        }
+        box.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        return box
+    }
+
+    /** Centered text, for the time-up panels. */
+    private fun centered(value: String, sizeSp: Float, color: Int = M3.onSurface, bold: Boolean = false) =
+        M3.text(this, value, sizeSp, color, bold = bold).apply { gravity = Gravity.CENTER }
+
+    /** A big button for kids: full width, 56dp tall. */
+    private fun bigButton(label: String, style: M3.Style, iconRes: Int? = null, onClick: () -> Unit) =
+        M3.button(this, label, style, iconRes, 18f, 56, onClick)
+
     /** After the time is up: a session of 10 questions. Each right answer is 30 seconds, given when the session ends. */
     private fun earnPanel(root: LinearLayout, kid: Kid) {
         if (store.extraMethod == Store.EXTRA_METHOD_MINUTES) return minutesPanel(root, kid)
         restoreMath(kid)
-        val card = Ui.card(this)
+        val card = M3.card(this)
         val sessions = store.sessionsToday(kid.id)
         val left = store.remainingMs(kid)
         val total = Store.MATH_SESSION_QUESTIONS
-        card.add(Ui.text(this, getString(R.string.earn_title), 20f, bold = true, center = true))
+        card.add(centered(getString(R.string.earn_title), 20f, bold = true))
         card.add(
-            Ui.text(this, getString(R.string.earn_sessions_today, sessions, store.mathSessionsPerDay), 15f, Ui.MUTED, center = true),
+            centered(getString(R.string.earn_sessions_today, sessions, store.mathSessionsPerDay), 15f, M3.onSurfaceVariant),
             topMarginDp = 4,
         )
         if (left > 0) {
-            card.add(Ui.button(this, getString(R.string.earn_play, Ui.formatClock(left)), Ui.ACCENT) {
+            card.add(bigButton(getString(R.string.earn_play, Ui.formatClock(left)), M3.Style.FILLED, R.drawable.ic_play) {
                 reason = null
                 blockedGame = null
                 mathResults.clear()
@@ -221,12 +267,12 @@ class MainActivity : Activity() {
             mathResults.size >= total -> {
                 val right = mathResults.count { it }
                 card.add(
-                    Ui.text(this, getString(R.string.earn_session_result, right, total, Ui.formatClock(right * Store.MATH_STEP_MS)), 20f, bold = true, center = true),
+                    centered(getString(R.string.earn_session_result, right, total, Ui.formatClock(right * Store.MATH_STEP_MS)), 20f, bold = true),
                     topMarginDp = 16,
                 )
                 card.add(dotsRow(), topMarginDp = 12)
                 if (left <= 0 && sessions < store.mathSessionsPerDay) {
-                    card.add(Ui.button(this, getString(R.string.earn_next), Ui.ACCENT) {
+                    card.add(bigButton(getString(R.string.earn_next), M3.Style.TONAL) {
                         mathResults.clear()
                         mathQuestion = MathPuzzle.make(kid.mathLevel)
                         persistMath(kid)
@@ -235,7 +281,7 @@ class MainActivity : Activity() {
                 }
             }
             sessions >= store.mathSessionsPerDay -> {
-                card.add(Ui.text(this, getString(R.string.earn_done_today), 18f, center = true), topMarginDp = 16)
+                card.add(centered(getString(R.string.earn_done_today), 18f), topMarginDp = 16)
             }
             else -> {
                 val q = mathQuestion ?: MathPuzzle.make(kid.mathLevel).also { mathQuestion = it }
@@ -244,20 +290,20 @@ class MainActivity : Activity() {
                     Voice.playMathIntro(this)
                 }
                 card.add(dotsRow(), topMarginDp = 12)
-                card.add(Ui.text(this, getString(R.string.earn_question, mathResults.size + 1, total), 15f, Ui.MUTED, center = true), topMarginDp = 4)
+                card.add(centered(getString(R.string.earn_question, mathResults.size + 1, total), 15f, M3.onSurfaceVariant), topMarginDp = 4)
                 // Numbers always read left to right, also in Hebrew.
-                card.add(Ui.text(this, q.text, 40f, bold = true, center = true).apply {
+                card.add(centered(q.text, 40f, bold = true).apply {
                     textDirection = android.view.View.TEXT_DIRECTION_LTR
                 }, topMarginDp = 12)
                 val options = q.options
                 if (options != null) {
                     card.add(optionsGrid(kid, options), topMarginDp = 12)
                 } else {
-                    card.add(Ui.text(this, mathAnswer.ifEmpty { " " }, 32f, Ui.ACCENT, bold = true, center = true).apply {
+                    card.add(centered(mathAnswer.ifEmpty { " " }, 32f, M3.primary, bold = true).apply {
                         textDirection = android.view.View.TEXT_DIRECTION_LTR
                     }, topMarginDp = 8)
                     card.add(Ui.keypad(this) { key -> pressMath(key) }, topMarginDp = 12, fill = false)
-                    card.add(Ui.button(this, getString(R.string.earn_check), Ui.ACCENT) { answerMath(kid, mathAnswer) }, topMarginDp = 8)
+                    card.add(bigButton(getString(R.string.earn_check), M3.Style.FILLED, R.drawable.ic_check) { answerMath(kid, mathAnswer) }, topMarginDp = 8)
                 }
             }
         }
@@ -266,18 +312,18 @@ class MainActivity : Activity() {
 
     /** The simple method: +3 minutes, once a day, with no questions. */
     private fun minutesPanel(root: LinearLayout, kid: Kid) {
-        val card = Ui.card(this)
+        val card = M3.card(this)
         val left = store.remainingMs(kid)
         if (left > 0) {
-            card.add(Ui.button(this, getString(R.string.earn_play, Ui.formatClock(left)), Ui.ACCENT) {
+            card.add(bigButton(getString(R.string.earn_play, Ui.formatClock(left)), M3.Style.FILLED, R.drawable.ic_play) {
                 reason = null
                 blockedGame = null
                 render()
             }, topMarginDp = 4)
         } else if (store.extraMinutesTakenToday(kid.id)) {
-            card.add(Ui.text(this, getString(R.string.extra_done), 18f, center = true), topMarginDp = 8)
+            card.add(centered(getString(R.string.extra_done), 18f), topMarginDp = 8)
         } else {
-            card.add(Ui.button(this, getString(R.string.extra_play), Ui.ACCENT) {
+            card.add(bigButton(getString(R.string.extra_play), M3.Style.FILLED, R.drawable.ic_play) {
                 store.markExtraMinutesTaken(kid.id)
                 store.giveMs(kid.id, Store.EXTRA_MINUTES_ONCE * Store.MINUTE_MS)
                 Sync.flush(this)
@@ -321,9 +367,9 @@ class MainActivity : Activity() {
         row.gravity = Gravity.CENTER
         for (i in 0 until Store.MATH_SESSION_QUESTIONS) {
             val color = when (mathResults.getOrNull(i)) {
-                true -> GREEN
-                false -> Ui.DANGER
-                null -> Ui.MUTED
+                true -> M3.success
+                false -> M3.error
+                null -> M3.outlineVariant
             }
             row.addView(Ui.text(this, "●", 20f, color, center = true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
@@ -342,7 +388,7 @@ class MainActivity : Activity() {
             val row = Ui.row(this)
             pair.forEachIndexed { i, option ->
                 row.addView(
-                    Ui.button(this, option, Ui.TRACK, 30f) { answerMath(kid, option) },
+                    M3.button(this, option, M3.Style.TONAL, null, 28f, 64) { answerMath(kid, option) },
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (i > 0) marginStart = dp(8)
                     },
@@ -371,38 +417,54 @@ class MainActivity : Activity() {
         render()
     }
 
+    /** One kid: who, how much time is left (big), and one clear action: Play, or Pause while playing. */
     private fun kidCard(kid: Kid, active: Kid?): LinearLayout {
         val remaining = store.remainingMs(kid)
         val total = store.allowanceMinutes(kid) * Store.MINUTE_MS
         val playing = active?.id == kid.id
         val done = remaining <= 0
-        val card = Ui.card(this)
+        val card = M3.card(this)
 
-        // Big round avatar + name and time; tapping anywhere on the card means "I want to play".
         val top = Ui.row(this)
-        top.addView(Ui.kidAvatar(this, kid, if (done) Ui.MUTED else Ui.kid(kid.color), 72))
-        val info = Ui.column(this).apply { setPadding(dp(16), 0, dp(16), 0) }
-        info.add(Ui.text(this, kid.name + if (playing) "  " + getString(R.string.playing_badge) else "", 26f, Ui.kid(kid.color), bold = true))
-        info.add(
-            Ui.text(
-                this,
-                if (done) getString(R.string.done_today) else getString(R.string.time_left, Ui.formatClock(remaining)),
-                if (done) 20f else 32f,
-                if (done) Ui.MUTED else Ui.TEXT,
-                bold = true,
-            ),
-        )
+        top.addView(Ui.kidAvatar(this, kid, if (done) M3.outline else Ui.kid(kid.color), 64))
+        val info = Ui.column(this).apply { setPaddingRelative(dp(16), 0, 0, 0) }
+        info.addView(M3.text(this, kid.name, 22f, bold = true))
+        val tagParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(4)
+        }
+        when {
+            playing -> info.addView(
+                M3.chip(this, getString(R.string.chip_playing), M3.successContainer, M3.onSuccessContainer, dot = M3.success),
+                tagParams,
+            )
+            done -> info.addView(M3.chip(this, getString(R.string.chip_done), M3.surfaceContainerHighest, M3.onSurfaceVariant), tagParams)
+        }
         top.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        if (!done && !playing) top.addView(Ui.text(this, "▶", 34f, Ui.kid(kid.color), bold = true))
         card.add(top)
-        card.add(Ui.progress(this, if (total > 0) remaining.toFloat() / total else 0f, Ui.kid(kid.color)), topMarginDp = 16)
+
+        if (!done) {
+            // The clock reads left to right, also in Hebrew.
+            card.add(M3.text(this, Ui.formatClock(remaining), 44f).apply {
+                textDirection = View.TEXT_DIRECTION_LTR
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            }, topMarginDp = 12)
+            card.add(M3.text(this, getString(R.string.left_today), 14f, M3.onSurfaceVariant), topMarginDp = 2)
+            card.addView(
+                M3.progress(this, if (total > 0) remaining.toFloat() / total else 0f, Ui.kid(kid.color)),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)).apply { topMargin = dp(14) },
+            )
+        }
 
         when {
-            playing -> card.add(Ui.button(this, getString(R.string.pause), Ui.MUTED) {
+            playing -> card.add(bigButton(getString(R.string.pause), M3.Style.TONAL, R.drawable.ic_pause) {
                 store.pause()
                 render()
             }, topMarginDp = 16)
-            !done -> card.setOnClickListener { play(kid) }
+            !done -> {
+                card.add(bigButton(getString(R.string.play_button), M3.Style.FILLED, R.drawable.ic_play) { play(kid) }, topMarginDp = 16)
+                // Tapping anywhere on the card also means "I want to play".
+                card.setOnClickListener { play(kid) }
+            }
             else -> card.alpha = 0.6f
         }
         return card
@@ -449,8 +511,7 @@ class MainActivity : Activity() {
         render()
     }
 
-    private fun gamePicker(): LinearLayout {
-        val box = Ui.column(this)
+    private fun gamePicker(root: LinearLayout) {
         val games = store.sortByRecentUse(
             store.games().mapNotNull { pkg ->
                 runCatching {
@@ -463,25 +524,21 @@ class MainActivity : Activity() {
         )
 
         if (games.isEmpty()) {
-            box.add(Ui.text(this, getString(R.string.no_games_ask_parent), 16f, Ui.MUTED, center = true))
-            return box
+            root.add(centered(getString(R.string.no_games_ask_parent), 16f, M3.onSurfaceVariant), topMarginDp = 20)
+            return
         }
-        box.add(Ui.text(this, getString(R.string.pick_game), 20f, bold = true))
+        root.add(M3.text(this, getString(R.string.pick_game), 14f, M3.primary, bold = true).apply {
+            setPaddingRelative(dp(4), 0, 0, 0)
+        }, topMarginDp = 24)
+        val list = M3.card(this).apply { setPadding(0, dp(8), 0, dp(8)) }
         for ((pkg, label, icon) in games) {
-            val tile = Ui.row(this).apply {
-                background = Ui.rounded(Ui.CARD, 16, this@MainActivity)
-                val p = dp(12)
-                setPadding(p, p, p, p)
-                setOnClickListener { launch(pkg) }
+            val iconView = ImageView(this).apply {
+                setImageDrawable(icon)
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             }
-            tile.addView(ImageView(this).apply { setImageDrawable(icon) }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            tile.addView(Ui.text(this, label, 20f).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), 0, 0, 0)
-            })
-            box.add(tile, topMarginDp = 10)
+            list.addView(M3.listItem(this, null, label, leading = iconView) { launch(pkg) })
         }
-        return box
+        root.add(list, topMarginDp = 8)
     }
 
     private fun launch(pkg: String): Boolean {
@@ -508,7 +565,6 @@ class MainActivity : Activity() {
         const val REASON_TIME_UP = "time_up"
         const val REASON_HOURS = "hours"
         private const val REQUEST_KID_CHECK = 1
-        private const val GREEN = 0xFF2EB872.toInt()
         private const val REQUEST_PARENT = 2
     }
 }

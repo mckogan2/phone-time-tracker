@@ -6,7 +6,6 @@ import android.app.AlertDialog
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -265,23 +264,55 @@ class ParentActivity : Activity() {
         )
         card.add(M3.text(this, getString(R.string.used_of, usedMin, totalMin), 12f, M3.onSurfaceVariant), topMarginDp = 6)
 
-        val actions = Ui.row(this)
-        actions.addView(M3.button(this, getString(R.string.add_time), M3.Style.TONAL, R.drawable.ic_add) { showTimeSheet(kid) })
-        val tomorrowMin = store.allowanceMinutes(kid, store.tomorrowDay())
-        if (tomorrowMin != kid.dailyMinutes) {
-            actions.addView(
-                M3.chip(
-                    this,
-                    getString(R.string.tomorrow_chip, getString(R.string.minutes_short, tomorrowMin)),
-                    Color.TRANSPARENT,
-                    M3.onSurfaceVariant,
-                    stroke = M3.outline,
-                ),
-                LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) },
-            )
-        }
-        card.add(actions, topMarginDp = 16)
+        // Today and tomorrow, adjustable right here: 5 minutes a tap, applied at once.
+        card.addView(
+            View(this).apply { setBackgroundColor(M3.outlineVariant) },
+            LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(16) },
+        )
+        card.add(stepRow(
+            getString(R.string.stepper_today), leftMin,
+            { view -> changeToday(kid, view, -STEP_MINUTES) },
+            { view -> changeToday(kid, view, STEP_MINUTES) },
+        ), topMarginDp = 8)
+        card.add(stepRow(
+            getString(R.string.stepper_tomorrow), store.allowanceMinutes(kid, store.tomorrowDay()),
+            { view -> changeTomorrow(kid, view, -STEP_MINUTES) },
+            { view -> changeTomorrow(kid, view, STEP_MINUTES) },
+        ), topMarginDp = 4)
         return card
+    }
+
+    /** A day's minutes with − and + beside them. */
+    private fun stepRow(label: String, minutes: Int, onMinus: (View) -> Unit, onPlus: (View) -> Unit): LinearLayout {
+        val row = Ui.row(this)
+        row.addView(M3.text(this, label, 16f), LinearLayout.LayoutParams(0, WRAP, 1f))
+        row.addView(roundButton(R.drawable.ic_remove, getString(R.string.cd_less), 40, onMinus))
+        row.addView(
+            M3.text(this, getString(R.string.minutes_short, minutes), 16f, medium = true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(dp(84), WRAP),
+        )
+        row.addView(roundButton(R.drawable.ic_add, getString(R.string.cd_more_time), 40, onPlus))
+        return row
+    }
+
+    /** Today's time: the change is applied at once; a tick and a bounce confirm it, then the card redraws. */
+    private fun changeToday(kid: Kid, view: View, minutes: Int) {
+        store.addBonus(kid.id, minutes)
+        Sync.flush(this)
+        confirm(view)
+    }
+
+    /** Tomorrow only: take time off (or give it) for the next day, e.g. after a bad afternoon. */
+    private fun changeTomorrow(kid: Kid, view: View, minutes: Int) {
+        store.changeTomorrow(kid.id, minutes)
+        confirm(view)
+    }
+
+    private fun confirm(view: View) {
+        Ui.tick(this)
+        Ui.bounce(view)
+        // Redraw after the bounce has played, so the press is visible first.
+        window.decorView.postDelayed({ render() }, 150)
     }
 
     private fun kidMenu(anchor: View, kid: Kid, playing: Boolean) {
@@ -303,111 +334,20 @@ class ParentActivity : Activity() {
         popup.show()
     }
 
-    /**
-     * Bottom sheet to change a kid's time: Today or Tomorrow, − and + in 5-minute steps, then Save.
-     * Nothing changes until Save, so a stray tap can't give or take time.
-     */
-    private fun showTimeSheet(kid: Kid) {
-        var tomorrow = false
-        var delta = 0
-        M3.bottomSheet(this) { sheet, dialog ->
-            fun draw() {
-                while (sheet.childCount > 1) sheet.removeViewAt(1)
-                val base = if (tomorrow) {
-                    store.allowanceMinutes(kid, store.tomorrowDay())
-                } else {
-                    ((store.remainingMs(kid).coerceAtLeast(0L) + 59_999) / 60_000).toInt()
-                }
-                val value = (base + delta).coerceAtLeast(0)
-
-                sheet.addView(M3.text(this, getString(R.string.time_sheet_title, kid.name), 22f).apply {
-                    setPaddingRelative(dp(24), dp(8), dp(24), dp(16))
-                })
-                sheet.addView(
-                    M3.segmented(this, listOf(getString(R.string.stepper_today), getString(R.string.stepper_tomorrow)), if (tomorrow) 1 else 0) { i ->
-                        tomorrow = i == 1
-                        delta = 0
-                        draw()
-                    },
-                    LinearLayout.LayoutParams(MATCH, WRAP).apply {
-                        marginStart = dp(24)
-                        marginEnd = dp(24)
-                    },
-                )
-
-                val row = Ui.row(this).apply { setPaddingRelative(dp(24), dp(24), dp(24), 0) }
-                row.addView(roundButton(R.drawable.ic_remove, getString(R.string.cd_less)) {
-                    if (value > 0) {
-                        delta -= minOf(STEP_MINUTES, value)
-                        draw()
-                    }
-                })
-                val center = Ui.column(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
-                center.addView(M3.text(this, value.toString(), 52f).apply { gravity = Gravity.CENTER })
-                center.addView(
-                    M3.text(
-                        this,
-                        getString(if (tomorrow) R.string.sheet_left_tomorrow else R.string.sheet_left_today),
-                        14f,
-                        M3.onSurfaceVariant,
-                    ).apply { gravity = Gravity.CENTER }
-                )
-                row.addView(center, LinearLayout.LayoutParams(0, WRAP, 1f))
-                row.addView(roundButton(R.drawable.ic_add, getString(R.string.cd_more_time)) {
-                    delta += STEP_MINUTES
-                    draw()
-                })
-                sheet.addView(row)
-
-                val change = if (delta == 0) "" else getString(
-                    R.string.time_sheet_delta,
-                    (if (delta > 0) "+" else "−") + getString(R.string.minutes_short, kotlin.math.abs(delta)),
-                )
-                sheet.addView(
-                    M3.text(this, change, 14f, M3.primary, bold = true).apply {
-                        gravity = Gravity.CENTER
-                        minHeight = dp(24)
-                    },
-                    LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) },
-                )
-
-                val buttons = Ui.row(this).apply {
-                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                    setPaddingRelative(dp(24), dp(16), dp(24), 0)
-                }
-                buttons.addView(M3.button(this, getString(R.string.cancel), M3.Style.TEXT) { dialog.dismiss() })
-                buttons.addView(
-                    M3.button(this, getString(R.string.save), M3.Style.FILLED) {
-                        if (delta != 0) {
-                            if (tomorrow) store.changeTomorrow(kid.id, delta) else store.addBonus(kid.id, delta)
-                            Sync.flush(this)
-                            Ui.tick(this)
-                        }
-                        dialog.dismiss()
-                        render()
-                    },
-                    LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) },
-                )
-                sheet.addView(buttons, LinearLayout.LayoutParams(MATCH, WRAP))
-            }
-            draw()
-        }
-    }
-
-    /** A 56dp round tonal button with an icon (the sheet's − and +). */
-    private fun roundButton(iconRes: Int, description: String, onClick: () -> Unit): View = FrameLayout(this).apply {
+    /** A round tonal button with an icon (the − and + on a kid's card). */
+    private fun roundButton(iconRes: Int, description: String, sizeDp: Int, onClick: (View) -> Unit): View = FrameLayout(this).apply {
         val circle = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(M3.secondaryContainer)
         }
-        background = M3.ripple(this@ParentActivity, circle, 28)
+        background = M3.ripple(this@ParentActivity, circle, sizeDp / 2)
         contentDescription = description
-        setOnClickListener { onClick() }
+        setOnClickListener { onClick(this) }
         addView(
             M3.icon(this@ParentActivity, iconRes, M3.onSecondaryContainer),
             FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER),
         )
-        layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
     }
 
     // ---- Games ----
@@ -1118,7 +1058,7 @@ class ParentActivity : Activity() {
         private const val MENU_EDIT = 1
         private const val MENU_RESET = 2
         private const val MENU_REMOVE = 3
-        /** Each − or + in the time sheet. */
+        /** Each − or + on a kid's card. */
         private const val STEP_MINUTES = 5
         private val THEMES = listOf(Ui.THEME_SYSTEM, Ui.THEME_LIGHT, Ui.THEME_DARK)
         private const val REQUEST_PHOTO = 7

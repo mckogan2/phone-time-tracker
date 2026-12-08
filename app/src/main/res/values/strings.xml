@@ -269,12 +269,6 @@
     <string name="unit_min">min</string>
     <string name="left_today">left today</string>
     <string name="used_of">%1$d of %2$d min used</string>
-    <string name="add_time">Add time</string>
-    <string name="tomorrow_chip">Tomorrow: %1$s</string>
-    <string name="time_sheet_title">%1$s\'s time</string>
-    <string name="sheet_left_today">minutes left today</string>
-    <string name="sheet_left_tomorrow">minutes tomorrow</string>
-    <string name="time_sheet_delta">%1$s from now</string>
     <string name="auto_games_title">Detect games automatically</string>
     <string name="auto_games_sub">Games from the store count on their own</string>
     <string name="timed_games">Games with a time limit</string>
@@ -311,4 +305,6 @@
     <string name="extra_minutes_title">3 more minutes</string>
     <string name="extra_minutes_sub">Once a day, no questions.</string>
     <string name="extra_max_note">Each kid can earn up to %1$d minutes a day.</string>
+    <string name="play_button">Play</string>
+    <string name="parents_entry">Parents</string>
 </resources>

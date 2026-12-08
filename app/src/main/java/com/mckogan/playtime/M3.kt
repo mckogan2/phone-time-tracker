@@ -1,20 +1,16 @@
 package com.mckogan.playtime
 
 import android.app.Activity
-import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.view.Window
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -292,11 +288,19 @@ object M3 {
 
     enum class Style { FILLED, TONAL, TEXT, OUTLINED }
 
-    fun button(context: Context, label: String, style: Style, iconRes: Int? = null, onClick: () -> Unit) =
+    fun button(
+        context: Context,
+        label: String,
+        style: Style,
+        iconRes: Int? = null,
+        sizeSp: Float = 14f,
+        heightDp: Int = 40,
+        onClick: () -> Unit,
+    ) =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minimumHeight = context.dp(40)
+            minimumHeight = context.dp(heightDp)
             val (bg, fg) = when (style) {
                 Style.FILLED -> primary to onPrimary
                 Style.TONAL -> secondaryContainer to onSecondaryContainer
@@ -304,13 +308,14 @@ object M3 {
             }
             val side = context.dp(if (style == Style.TEXT) 12 else 24)
             setPaddingRelative(if (iconRes != null && style != Style.TEXT) context.dp(16) else side, 0, side, 0)
-            background = ripple(context, shape(context, bg, 20, if (style == Style.OUTLINED) outline else null), 20)
+            val radius = heightDp / 2
+            background = ripple(context, shape(context, bg, radius, if (style == Style.OUTLINED) outline else null), radius)
             if (iconRes != null) {
-                addView(icon(context, iconRes, fg, 18).apply {
+                addView(icon(context, iconRes, fg, if (sizeSp > 14f) 22 else 18).apply {
                     (layoutParams as LinearLayout.LayoutParams).marginEnd = context.dp(8)
                 })
             }
-            addView(text(context, label, 14f, fg, bold = true))
+            addView(text(context, label, sizeSp, fg, bold = true))
             setOnClickListener { onClick() }
         }
 
@@ -344,12 +349,12 @@ object M3 {
         }
 
     /** Linear progress bar, [fraction] 0..1 filled from the start side. Give it a height of 6dp. */
-    fun progress(context: Context, fraction: Float) = LinearLayout(context).apply {
+    fun progress(context: Context, fraction: Float, color: Int = primary) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         background = shape(context, surfaceContainerHighest, 3)
         clipToOutline = true
         val f = fraction.coerceIn(0f, 1f)
-        addView(View(context).apply { background = shape(context, primary, 3) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, f))
+        addView(View(context).apply { background = shape(context, color, 3) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, f))
         addView(View(context), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f - f))
     }
 
@@ -362,40 +367,6 @@ object M3 {
             (layoutParams as LinearLayout.LayoutParams).marginEnd = context.dp(12)
         })
         addView(text(context, message, 14f, onSurfaceVariant), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-    }
-
-    /** Modal bottom sheet with a drag handle. [build] fills the sheet below the handle (child 0). */
-    fun bottomSheet(activity: Activity, build: (sheet: LinearLayout, dialog: Dialog) -> Unit): Dialog {
-        val dialog = Dialog(activity)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val r = activity.dp(28).toFloat()
-        val sheet = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(surfaceContainerLow)
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
-            setPadding(0, 0, 0, activity.dp(24))
-        }
-        sheet.addView(
-            View(activity).apply { background = shape(activity, withAlpha(onSurfaceVariant, 0x66), 2) },
-            LinearLayout.LayoutParams(activity.dp(32), activity.dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = activity.dp(16)
-                bottomMargin = activity.dp(8)
-            },
-        )
-        build(sheet, dialog)
-        dialog.setContentView(sheet)
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            setGravity(Gravity.BOTTOM)
-            setDimAmount(0.32f)
-            decorView.setPadding(0, 0, 0, 0)
-        }
-        dialog.show()
-        return dialog
     }
 
     /** Status and navigation bar colors and icon contrast for these screens. */

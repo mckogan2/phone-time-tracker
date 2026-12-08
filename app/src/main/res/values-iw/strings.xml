@@ -273,12 +273,6 @@
     <string name="unit_min">דק׳</string>
     <string name="left_today">נשארו היום</string>
     <string name="used_of">%1$d מתוך %2$d דק׳ נוצלו</string>
-    <string name="add_time">הוספת זמן</string>
-    <string name="tomorrow_chip">מחר: %1$s</string>
-    <string name="time_sheet_title">הזמן של %1$s</string>
-    <string name="sheet_left_today">דקות נשארו היום</string>
-    <string name="sheet_left_tomorrow">דקות מחר</string>
-    <string name="time_sheet_delta">%1$s מהזמן הנוכחי</string>
     <string name="auto_games_title">זיהוי משחקים אוטומטי</string>
     <string name="auto_games_sub">משחקים מהחנות נספרים לבד</string>
     <string name="timed_games">משחקים עם הגבלת זמן</string>
@@ -315,4 +309,6 @@
     <string name="extra_minutes_title">3 דקות נוספות</string>
     <string name="extra_minutes_sub">פעם ביום, בלי שאלות.</string>
     <string name="extra_max_note">כל ילד יכול להרוויח עד %1$d דקות ביום.</string>
+    <string name="play_button">לשחק</string>
+    <string name="parents_entry">הורים</string>
 </resources>
