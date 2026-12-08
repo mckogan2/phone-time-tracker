@@ -146,7 +146,10 @@ class MyAppActivity : Activity() {
     }
 
     private fun centered(value: String, sizeSp: Float, color: Int = M3.onSurface, bold: Boolean = false) =
-        M3.text(this, value, sizeSp, color, bold = bold).apply { gravity = Gravity.CENTER }
+        M3.text(this, value, sizeSp, color, bold = bold).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }
 
     /** The question under the app's name. */
     private fun LinearLayout.question(text: String) = add(centered(text, 18f, M3.onSurfaceVariant), topMarginDp = 8)
@@ -198,7 +201,8 @@ class MyAppActivity : Activity() {
             val row = Ui.row(this@MyAppActivity)
             for ((i, minutes) in minutesRow.withIndex()) {
                 row.addView(
-                    M3.button(this@MyAppActivity, getString(R.string.minutes_short, minutes), M3.Style.TONAL, null, 20f, 64) { start(minutes) },
+                    M3.button(this@MyAppActivity, getString(R.string.minutes_short, minutes), M3.Style.TONAL, null, 20f, 64) { start(minutes) }
+                        .apply { setPaddingRelative(dp(8), 0, dp(8), 0) },
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (i > 0) marginStart = dp(10)
                     },

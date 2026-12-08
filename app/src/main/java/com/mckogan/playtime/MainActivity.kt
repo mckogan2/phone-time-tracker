@@ -234,7 +234,10 @@ class MainActivity : Activity() {
 
     /** Centered text, for the time-up panels. */
     private fun centered(value: String, sizeSp: Float, color: Int = M3.onSurface, bold: Boolean = false) =
-        M3.text(this, value, sizeSp, color, bold = bold).apply { gravity = Gravity.CENTER }
+        M3.text(this, value, sizeSp, color, bold = bold).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }
 
     /** A big button for kids: full width, 56dp tall. */
     private fun bigButton(label: String, style: M3.Style, iconRes: Int? = null, onClick: () -> Unit) =

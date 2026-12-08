@@ -288,7 +288,10 @@ class ParentActivity : Activity() {
         row.addView(M3.text(this, label, 16f), LinearLayout.LayoutParams(0, WRAP, 1f))
         row.addView(roundButton(R.drawable.ic_remove, getString(R.string.cd_less), 40, onMinus))
         row.addView(
-            M3.text(this, getString(R.string.minutes_short, minutes), 16f, medium = true).apply { gravity = Gravity.CENTER },
+            M3.text(this, getString(R.string.minutes_short, minutes), 16f, medium = true).apply {
+                gravity = Gravity.CENTER
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+            },
             LinearLayout.LayoutParams(dp(84), WRAP),
         )
         row.addView(roundButton(R.drawable.ic_add, getString(R.string.cd_more_time), 40, onPlus))
