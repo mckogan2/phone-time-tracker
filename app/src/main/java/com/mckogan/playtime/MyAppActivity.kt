@@ -7,6 +7,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -45,6 +46,8 @@ class MyAppActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
+        // Draw behind the status and navigation bars on every Android version; the bars get our colors.
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         store = Store(this)
         pkg = intent.getStringExtra(EXTRA_APP) ?: return finish()
         appName = runCatching {
@@ -113,27 +116,44 @@ class MyAppActivity : Activity() {
         if (resultCode == RESULT_OK) chooseTime()
     }
 
+    /** The app's icon and name at the top, then [build]'s content; same look as the rest of the app. */
     private fun screen(newStep: Step, build: LinearLayout.() -> Unit) {
         step = newStep
-        val root = Ui.column(this, 28).apply {
-            setBackgroundColor(Ui.BG)
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
+        M3.styleWindow(this)
+        val root = Ui.column(this, 24).apply { gravity = Gravity.CENTER_HORIZONTAL }
         runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()?.let { icon ->
             root.add(ImageView(this).apply {
                 setImageDrawable(icon)
                 layoutParams = LinearLayout.LayoutParams(dp(72), dp(72))
-            }, topMarginDp = 40, fill = false)
+            }, topMarginDp = 32, fill = false)
         }
-        root.add(Ui.text(this, appName, 26f, bold = true, center = true), topMarginDp = 12)
+        root.add(centered(appName, 24f), topMarginDp = 16)
         root.build()
         // Scrolls on small screens (longer facts).
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Ui.BG)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(M3.surface)
             isFillViewport = true
+            clipToPadding = false
             addView(root)
-        })
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            scroll.setOnApplyWindowInsetsListener { v, insets ->
+                v.setPadding(0, M3.topInset(insets), 0, M3.bottomInset(insets))
+                insets
+            }
+        }
+        setContentView(scroll)
     }
+
+    private fun centered(value: String, sizeSp: Float, color: Int = M3.onSurface, bold: Boolean = false) =
+        M3.text(this, value, sizeSp, color, bold = bold).apply { gravity = Gravity.CENTER }
+
+    /** The question under the app's name. */
+    private fun LinearLayout.question(text: String) = add(centered(text, 18f, M3.onSurfaceVariant), topMarginDp = 8)
+
+    /** A full-width 56dp button. */
+    private fun LinearLayout.action(label: String, style: M3.Style, iconRes: Int? = null, topDp: Int = 12, onClick: () -> Unit) =
+        add(M3.button(this@MyAppActivity, label, style, iconRes, 18f, 56, onClick), topMarginDp = topDp)
 
     /**
      * First open. Only on the parent's list: straight to the parent check (fingerprint/PIN), then minutes.
@@ -142,10 +162,10 @@ class MyAppActivity : Activity() {
     private fun askWho() {
         val shared = pkg in store.games()
         screen(Step.WHO) {
-            add(Ui.text(this@MyAppActivity, getString(R.string.myapp_who), 20f, Ui.MUTED, center = true), topMarginDp = 8)
-            add(Ui.button(this@MyAppActivity, getString(R.string.myapp_parent)) { checkParent() }, topMarginDp = 32)
-            if (shared) add(Ui.button(this@MyAppActivity, getString(R.string.myapp_kid)) { kidPlays() }, topMarginDp = 12)
-            add(Ui.button(this@MyAppActivity, getString(R.string.myapp_close), Ui.MUTED) { close() }, topMarginDp = 12)
+            question(getString(R.string.myapp_who))
+            action(getString(R.string.myapp_parent), M3.Style.FILLED, R.drawable.ic_lock, topDp = 32) { checkParent() }
+            if (shared) action(getString(R.string.myapp_kid), M3.Style.TONAL, R.drawable.ic_kids) { kidPlays() }
+            action(getString(R.string.myapp_close), M3.Style.TEXT) { close() }
         }
         // The parent's own app: no question, the check pops up by itself (the screen stays as a fallback).
         if (!shared) checkParent()
@@ -172,26 +192,29 @@ class MyAppActivity : Activity() {
     }
 
     private fun chooseTime() = screen(Step.CHOOSE) {
-        add(Ui.text(this@MyAppActivity, getString(R.string.myapp_how_long), 20f, Ui.MUTED, center = true), topMarginDp = 8)
+        question(getString(R.string.myapp_how_long))
         // Two rows of three: 1 3 5 / 10 15 30 minutes.
         for ((r, minutesRow) in TIME_OPTIONS.chunked(3).withIndex()) {
             val row = Ui.row(this@MyAppActivity)
             for ((i, minutes) in minutesRow.withIndex()) {
-                row.addView(Ui.button(this@MyAppActivity, getString(R.string.minutes_short, minutes), sizeSp = 20f) { start(minutes) },
+                row.addView(
+                    M3.button(this@MyAppActivity, getString(R.string.minutes_short, minutes), M3.Style.TONAL, null, 20f, 64) { start(minutes) },
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (i > 0) marginStart = dp(10)
-                    })
+                    },
+                )
             }
             add(row, topMarginDp = if (r == 0) 32 else 10)
         }
-        add(Ui.button(this@MyAppActivity, getString(R.string.myapp_close), Ui.MUTED) { close() }, topMarginDp = 12)
+        action(getString(R.string.myapp_close), M3.Style.TEXT, topDp = 16) { close() }
     }
 
     /** Time's up: more costs a 30-second pause. */
     private fun askMore() = screen(Step.MORE) {
-        add(Ui.text(this@MyAppActivity, getString(R.string.myapp_time_up), 20f, Ui.MUTED, center = true), topMarginDp = 8)
-        add(Ui.button(this@MyAppActivity, getString(R.string.myapp_close)) { close() }, topMarginDp = 32)
-        add(Ui.button(this@MyAppActivity, getString(R.string.myapp_more), Ui.MUTED) { countdown() }, topMarginDp = 12)
+        question(getString(R.string.myapp_time_up))
+        // Closing is the easy, filled choice; more is quieter and costs the wait.
+        action(getString(R.string.myapp_close), M3.Style.FILLED, topDp = 32) { close() }
+        action(getString(R.string.myapp_more), M3.Style.OUTLINED, R.drawable.ic_schedule) { countdown() }
     }
 
     /** 30 seconds you can't skip: a ring fills up while the seconds count down. */
@@ -212,10 +235,10 @@ class MyAppActivity : Activity() {
         }
         val startFraction = elapsed.toFloat() / waitMs
         screen(Step.COUNTDOWN) {
-            add(Ui.text(this@MyAppActivity, getString(R.string.myapp_breathe), 20f, Ui.MUTED, center = true), topMarginDp = 8)
+            question(getString(R.string.myapp_breathe))
             val ringSize = dp(180)
             val ring = RingView(this@MyAppActivity)
-            val number = Ui.text(this@MyAppActivity, COUNTDOWN_S.toString(), 56f, Ui.ACCENT, bold = true, center = true)
+            val number = centered(COUNTDOWN_S.toString(), 56f, M3.primary)
             val box = FrameLayout(this@MyAppActivity).apply {
                 addView(ring, FrameLayout.LayoutParams(ringSize, ringSize))
                 addView(number, FrameLayout.LayoutParams(ringSize, ringSize).apply { gravity = Gravity.CENTER })
@@ -226,19 +249,20 @@ class MyAppActivity : Activity() {
             })
             // Something worth reading while waiting (if one is ready).
             Facts.next(this@MyAppActivity)?.let { fact ->
-                add(Ui.text(this@MyAppActivity, listOf(fact.emoji, fact.text).filter { it.isNotEmpty() }.joinToString(" "), 18f, center = true), topMarginDp = 24)
+                val card = M3.card(this@MyAppActivity)
+                if (fact.emoji.isNotEmpty()) card.add(M3.text(this@MyAppActivity, fact.emoji, 28f))
+                card.add(M3.text(this@MyAppActivity, fact.text, 17f).apply { setLineSpacing(0f, 1.15f) }, topMarginDp = 6)
                 if (fact.title.isNotEmpty()) {
                     // Tap to read the whole article (this also leaves the wait, like Close).
-                    val link = Ui.text(this@MyAppActivity, getString(R.string.fact_source, fact.title), 14f, Ui.ACCENT, center = true).apply {
-                        paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-                        val p = dp(8)
-                        setPadding(p, p, p, p)
-                        setOnClickListener { openArticle(fact) }
-                    }
-                    add(link, topMarginDp = 2)
+                    card.add(
+                        M3.button(this@MyAppActivity, getString(R.string.fact_source, fact.title), M3.Style.TEXT) { openArticle(fact) },
+                        topMarginDp = 8,
+                        fill = false,
+                    )
                 }
+                add(card, topMarginDp = 24)
             }
-            add(Ui.button(this@MyAppActivity, getString(R.string.myapp_close)) { close() }, topMarginDp = 24)
+            action(getString(R.string.myapp_close), M3.Style.FILLED, topDp = 24) { close() }
 
             ring.progress = startFraction
             number.text = (COUNTDOWN_S - (startFraction * COUNTDOWN_S).toInt()).coerceAtLeast(1).toString()
@@ -274,12 +298,12 @@ class MyAppActivity : Activity() {
         finish()
     }
 
-        private fun stopCountdown() {
+    private fun stopCountdown() {
         animator?.cancel()
         animator = null
     }
 
-    /** A grey circle with an orange arc that grows clockwise as [progress] goes 0 → 1. */
+    /** A light ring with an arc in the primary color that grows clockwise as [progress] goes 0 → 1. */
     private class RingView(context: Context) : View(context) {
         var progress = 0f
             set(value) {
@@ -290,13 +314,13 @@ class MyAppActivity : Activity() {
         private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = stroke
-            color = Ui.TRACK
+            color = M3.surfaceContainerHighest
         }
         private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = stroke
             strokeCap = Paint.Cap.ROUND
-            color = Ui.ACCENT
+            color = M3.primary
         }
         private val bounds = RectF()
 
