@@ -142,7 +142,18 @@ class MainActivity : Activity() {
             }, topMarginDp = 16)
         }
 
-        for (kid in store.kids()) root.add(kidCard(kid, active), topMarginDp = 12)
+        // Kids as tiles, two per row; an odd last tile keeps half the width so all tiles match.
+        for ((i, pair) in store.kids().chunked(2).withIndex()) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (j in 0 until 2) {
+                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (j > 0) marginStart = dp(10)
+                }
+                val kid = pair.getOrNull(j)
+                row.addView(if (kid != null) kidCard(kid, active) else View(this), lp)
+            }
+            root.add(row, topMarginDp = if (i == 0) 16 else 10)
+        }
 
         // A game was opened and no one is playing yet: a parent can just play it (fingerprint, no time).
         val game = blockedGame
@@ -420,52 +431,50 @@ class MainActivity : Activity() {
         render()
     }
 
-    /** One kid: who, how much time is left (big), and one clear action: Play, or Pause while playing. */
+    /** One kid as a tile: photo, name, time left (big), a bar in their color, and Play (or Pause while playing). */
     private fun kidCard(kid: Kid, active: Kid?): LinearLayout {
         val remaining = store.remainingMs(kid)
         val total = store.allowanceMinutes(kid) * Store.MINUTE_MS
         val playing = active?.id == kid.id
         val done = remaining <= 0
-        val card = M3.card(this)
+        val card = M3.card(this).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(12), dp(16), dp(12), dp(12))
+        }
 
-        val top = Ui.row(this)
-        top.addView(Ui.kidAvatar(this, kid, if (done) M3.outline else Ui.kid(kid.color), 64))
-        val info = Ui.column(this).apply { setPaddingRelative(dp(16), 0, 0, 0) }
-        info.addView(M3.text(this, kid.name, 22f, bold = true))
-        val tagParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(4)
+        card.addView(Ui.kidAvatar(this, kid, if (done) M3.outline else Ui.kid(kid.color), 72))
+        card.add(centered(kid.name, 18f, bold = true), topMarginDp = 8)
+        val tag = when {
+            playing -> M3.chip(this, getString(R.string.chip_playing), M3.successContainer, M3.onSuccessContainer, dot = M3.success)
+            done -> M3.chip(this, getString(R.string.chip_done), M3.surfaceContainerHighest, M3.onSurfaceVariant)
+            else -> null
         }
-        when {
-            playing -> info.addView(
-                M3.chip(this, getString(R.string.chip_playing), M3.successContainer, M3.onSuccessContainer, dot = M3.success),
-                tagParams,
-            )
-            done -> info.addView(M3.chip(this, getString(R.string.chip_done), M3.surfaceContainerHighest, M3.onSurfaceVariant), tagParams)
+        if (tag != null) {
+            card.addView(tag, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(4)
+            })
         }
-        top.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        card.add(top)
 
         if (!done) {
             // The clock reads left to right, also in Hebrew.
-            card.add(M3.text(this, Ui.formatClock(remaining), 44f).apply {
-                textDirection = View.TEXT_DIRECTION_LTR
-                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            }, topMarginDp = 12)
-            card.add(M3.text(this, getString(R.string.left_today), 14f, M3.onSurfaceVariant), topMarginDp = 2)
+            card.add(centered(Ui.formatClock(remaining), 34f).apply { textDirection = View.TEXT_DIRECTION_LTR }, topMarginDp = 2)
+            card.add(centered(getString(R.string.left_today), 12f, M3.onSurfaceVariant))
             card.addView(
                 M3.progress(this, if (total > 0) remaining.toFloat() / total else 0f, Ui.kid(kid.color)),
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)).apply { topMargin = dp(14) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(10) },
             )
         }
 
+        // The button sits at the bottom, so both tiles' buttons line up.
+        card.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         when {
-            playing -> card.add(bigButton(getString(R.string.pause), M3.Style.TONAL, R.drawable.ic_pause) {
+            playing -> card.add(M3.button(this, getString(R.string.pause), M3.Style.TONAL, R.drawable.ic_pause, 16f, 48) {
                 store.pause()
                 render()
-            }, topMarginDp = 16)
+            }, topMarginDp = 12)
             !done -> {
-                card.add(bigButton(getString(R.string.play_button), M3.Style.FILLED, R.drawable.ic_play) { play(kid) }, topMarginDp = 16)
-                // Tapping anywhere on the card also means "I want to play".
+                card.add(M3.button(this, getString(R.string.play_button), M3.Style.FILLED, R.drawable.ic_play, 16f, 48) { play(kid) }, topMarginDp = 12)
+                // Tapping anywhere on the tile also means "I want to play".
                 card.setOnClickListener { play(kid) }
             }
             else -> card.alpha = 0.6f
