@@ -192,7 +192,16 @@ class ParentActivity : Activity() {
         val kids = store.kids()
         if (kids.isEmpty()) root.addView(intro(getString(R.string.no_kids_yet)))
         val active = store.activeKid()
-        for (kid in kids) addInset(root, kidCard(kid, active?.id == kid.id), 8)
+        // Kids as tiles, two per row (like the kids' screen); an odd last tile keeps half the width.
+        for ((i, pair) in kids.chunked(2).withIndex()) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (j in 0 until 2) {
+                val lp = LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (j > 0) marginStart = dp(10) }
+                val kid = pair.getOrNull(j)
+                row.addView(if (kid != null) kidCard(kid, active?.id == kid.id) else View(this), lp)
+            }
+            addInset(root, row, if (i == 0) 8 else 10)
+        }
     }
 
     /** Shown when the guard can't work yet: what's wrong, and a button to fix it. */
@@ -220,83 +229,84 @@ class ParentActivity : Activity() {
         return card
     }
 
-    /** One kid: the time left (big), today's progress, one main action, and the rest in the ⋮ menu. */
-    private fun kidCard(kid: Kid, playing: Boolean): LinearLayout {
-        val card = M3.card(this)
+    /**
+     * One kid as a tile: photo, name, tag, minutes left (big) with a bar, then Today and Tomorrow
+     * with − and + right there. Edit, reset and remove are in the ⋮ menu at the top corner.
+     */
+    private fun kidCard(kid: Kid, playing: Boolean): View {
         val remaining = store.remainingMs(kid)
         val leftMin = ((remaining.coerceAtLeast(0L) + 59_999) / 60_000).toInt()
         val usedMin = (store.usedMs(kid.id).coerceAtLeast(0L) / 60_000).toInt()
         val totalMin = usedMin + leftMin
 
-        val header = Ui.row(this)
-        header.addView(Ui.kidAvatar(this, kid, Ui.kid(kid.color), 48).apply { setOnClickListener { choosePhoto(kid) } })
-        val names = Ui.column(this).apply { setPaddingRelative(dp(12), 0, 0, 0) }
-        names.addView(M3.text(this, kid.name, 18f, bold = true))
-        val chipParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) }
-        when {
-            playing -> names.addView(
-                M3.chip(this, getString(R.string.chip_playing), M3.successContainer, M3.onSuccessContainer, dot = M3.success),
-                chipParams,
-            )
-            remaining <= 0 -> names.addView(
-                M3.chip(this, getString(R.string.chip_done), M3.surfaceContainerHighest, M3.onSurfaceVariant),
-                chipParams,
-            )
+        val tile = FrameLayout(this).apply { background = M3.shape(this@ParentActivity, M3.surfaceContainer, 16) }
+        val column = Ui.column(this).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(12), dp(16), dp(12), dp(12))
         }
-        header.addView(names, LinearLayout.LayoutParams(0, WRAP, 1f))
-        header.addView(M3.iconButton(this, R.drawable.ic_more_vert, getString(R.string.cd_more)) { anchor ->
-            kidMenu(anchor, kid, playing)
-        })
-        card.addView(header)
-        if (store.missingSecret(kid)) card.add(M3.text(this, getString(R.string.no_secret_set), 14f, M3.error), topMarginDp = 8)
+        column.addView(Ui.kidAvatar(this, kid, Ui.kid(kid.color), 64).apply { setOnClickListener { choosePhoto(kid) } })
+        column.add(centered(kid.name, 18f, bold = true), topMarginDp = 8)
+        val tag = when {
+            playing -> M3.chip(this, getString(R.string.chip_playing), M3.successContainer, M3.onSuccessContainer, dot = M3.success)
+            remaining <= 0 -> M3.chip(this, getString(R.string.chip_done), M3.surfaceContainerHighest, M3.onSurfaceVariant)
+            else -> null
+        }
+        // Every tile keeps room for the tag, so the tiles line up.
+        column.addView(tag ?: View(this), LinearLayout.LayoutParams(WRAP, dp(24)).apply { topMargin = dp(4) })
 
-        // The number first: "14 min", then what it means.
         val big = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        big.addView(M3.text(this, leftMin.toString(), 44f))
-        big.addView(M3.text(this, getString(R.string.unit_min), 18f, M3.onSurfaceVariant).apply {
-            setPaddingRelative(dp(6), 0, 0, 0)
+        big.addView(M3.text(this, leftMin.toString(), 34f))
+        big.addView(M3.text(this, getString(R.string.unit_min), 15f, M3.onSurfaceVariant).apply {
+            setPaddingRelative(dp(4), 0, 0, 0)
         })
-        card.add(big, topMarginDp = 12)
-        card.add(M3.text(this, getString(R.string.left_today), 14f, M3.onSurfaceVariant), topMarginDp = 2)
-        card.addView(
+        column.addView(big, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2) })
+        column.add(centered(getString(R.string.left_today), 12f, M3.onSurfaceVariant))
+        column.addView(
             M3.progress(this, if (totalMin > 0) usedMin.toFloat() / totalMin else 0f),
-            LinearLayout.LayoutParams(MATCH, dp(6)).apply { topMargin = dp(14) },
+            LinearLayout.LayoutParams(MATCH, dp(6)).apply { topMargin = dp(10) },
         )
-        card.add(M3.text(this, getString(R.string.used_of, usedMin, totalMin), 12f, M3.onSurfaceVariant), topMarginDp = 6)
+        if (store.missingSecret(kid)) column.add(centered(getString(R.string.no_secret_set), 12f, M3.error), topMarginDp = 6)
 
         // Today and tomorrow, adjustable right here: 5 minutes a tap, applied at once.
-        card.addView(
-            View(this).apply { setBackgroundColor(M3.outlineVariant) },
-            LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(16) },
-        )
-        card.add(stepRow(
+        column.add(stepper(
             getString(R.string.stepper_today), leftMin,
             { view -> changeToday(kid, view, -STEP_MINUTES) },
             { view -> changeToday(kid, view, STEP_MINUTES) },
-        ), topMarginDp = 8)
-        card.add(stepRow(
+        ), topMarginDp = 14)
+        column.add(stepper(
             getString(R.string.stepper_tomorrow), store.allowanceMinutes(kid, store.tomorrowDay()),
             { view -> changeTomorrow(kid, view, -STEP_MINUTES) },
             { view -> changeTomorrow(kid, view, STEP_MINUTES) },
-        ), topMarginDp = 4)
-        return card
+        ), topMarginDp = 8)
+
+        tile.addView(column, FrameLayout.LayoutParams(MATCH, WRAP))
+        tile.addView(
+            M3.iconButton(this, R.drawable.ic_more_vert, getString(R.string.cd_more)) { anchor -> kidMenu(anchor, kid, playing) },
+            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END),
+        )
+        return tile
     }
 
-    /** A day's minutes with − and + beside them. */
-    private fun stepRow(label: String, minutes: Int, onMinus: (View) -> Unit, onPlus: (View) -> Unit): LinearLayout {
-        val row = Ui.row(this)
-        row.addView(M3.text(this, label, 16f), LinearLayout.LayoutParams(0, WRAP, 1f))
-        row.addView(roundButton(R.drawable.ic_remove, getString(R.string.cd_less), 40, onMinus))
+    /** A day's label, then its minutes between − and +. Fits half the screen width. */
+    private fun stepper(label: String, minutes: Int, onMinus: (View) -> Unit, onPlus: (View) -> Unit): LinearLayout {
+        val box = Ui.column(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        box.add(centered(label, 13f, M3.onSurfaceVariant))
+        val row = Ui.row(this).apply { gravity = Gravity.CENTER }
+        row.addView(roundButton(R.drawable.ic_remove, getString(R.string.cd_less), 36, onMinus))
         row.addView(
-            M3.text(this, getString(R.string.minutes_short, minutes), 16f, medium = true).apply {
-                gravity = Gravity.CENTER
-                textAlignment = View.TEXT_ALIGNMENT_CENTER
-            },
-            LinearLayout.LayoutParams(dp(84), WRAP),
+            centered(getString(R.string.minutes_short, minutes), 15f).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(dp(64), WRAP),
         )
-        row.addView(roundButton(R.drawable.ic_add, getString(R.string.cd_more_time), 40, onPlus))
-        return row
+        row.addView(roundButton(R.drawable.ic_add, getString(R.string.cd_more_time), 36, onPlus))
+        box.add(row, topMarginDp = 4)
+        return box
     }
+
+    private fun centered(value: String, sizeSp: Float, color: Int = M3.onSurface, bold: Boolean = false) =
+        M3.text(this, value, sizeSp, color, bold = bold).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }
 
     /** Today's time: the change is applied at once; a tick and a bounce confirm it, then the card redraws. */
     private fun changeToday(kid: Kid, view: View, minutes: Int) {
