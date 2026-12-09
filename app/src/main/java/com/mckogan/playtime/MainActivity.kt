@@ -449,11 +449,10 @@ class MainActivity : Activity() {
             done -> M3.chip(this, getString(R.string.chip_done), M3.surfaceContainerHighest, M3.onSurfaceVariant)
             else -> null
         }
-        if (tag != null) {
-            card.addView(tag, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(4)
-            })
-        }
+        // Every tile keeps room for the tag, so the tiles' Play buttons line up.
+        card.addView(tag ?: View(this), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(24)).apply {
+            topMargin = dp(4)
+        })
 
         if (!done) {
             // The clock reads left to right, also in Hebrew.
@@ -465,8 +464,6 @@ class MainActivity : Activity() {
             )
         }
 
-        // The button sits at the bottom, so both tiles' buttons line up.
-        card.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         when {
             playing -> card.add(M3.button(this, getString(R.string.pause), M3.Style.TONAL, R.drawable.ic_pause, 16f, 48) {
                 store.pause()
