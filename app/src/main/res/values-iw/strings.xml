@@ -211,7 +211,8 @@
     <string name="earn_check">✓ בדיקה</string>
     <string name="row_math_level">רמת חשבון</string>
     <string name="math_level_1">עד 200 (+ − ×)</string>
-    <string name="math_level_2">עד 1000 (+ −)</string>
+    <string name="math_level_2">עד 400 (+ − ×)</string>
+    <string name="math_level_3">עד 100 (+ −)</string>
     <string name="row_from">התחלה</string>
     <string name="row_to">סיום</string>
     <string name="refresh_done">הזמן עודכן</string>

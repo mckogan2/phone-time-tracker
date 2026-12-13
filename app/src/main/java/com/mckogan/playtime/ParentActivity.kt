@@ -892,10 +892,12 @@ class ParentActivity : Activity() {
             inputType = InputType.TYPE_CLASS_NUMBER
         }
         // Math level for earning time: a 5-year-old and a 7-year-old need different numbers.
+        // Easiest first. The ids are the stored level numbers.
         val levels = RadioGroup(this)
+        levels.addView(RadioButton(this).apply { id = MathPuzzle.LEVEL_100; text = getString(R.string.math_level_3); textSize = 16f })
         levels.addView(RadioButton(this).apply { id = 1; text = getString(R.string.math_level_1); textSize = 16f })
         levels.addView(RadioButton(this).apply { id = 2; text = getString(R.string.math_level_2); textSize = 16f })
-        levels.check(if ((kid?.mathLevel ?: 1) >= 2) 2 else 1)
+        levels.check((kid?.mathLevel ?: 1).takeIf { it in 1..3 } ?: 1)
         val form = Ui.column(this, 20).apply {
             addView(name)
             addView(minutes)
@@ -945,7 +947,7 @@ class ParentActivity : Activity() {
                 val n = name.text.toString().trim()
                 val m = minutes.text.toString().toIntOrNull()?.coerceIn(0, 24 * 60)
                 if (n.isNotEmpty() && m != null) {
-                    val level = if (levels.checkedRadioButtonId == 2) 2 else 1
+                    val level = levels.checkedRadioButtonId.takeIf { it in 1..3 } ?: 1
                     val id = if (kid == null) store.addKid(n, m, level) else kid.id.also { store.updateKid(it, n, m, level) }
                     if (mode == Store.LOCK_PICTURE && picture != kid?.secretPicture) store.setSecretPicture(id, picture)
                     val code = number.text.toString()
