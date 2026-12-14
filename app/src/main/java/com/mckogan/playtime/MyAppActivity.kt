@@ -252,7 +252,14 @@ class MyAppActivity : Activity() {
                 gravity = Gravity.CENTER_HORIZONTAL
             })
             // Something worth reading while waiting (if one is ready).
-            Facts.next(this@MyAppActivity)?.let { fact ->
+            val nextFact = Facts.next(this@MyAppActivity)
+            // No fact ready: say which step failed, so it can be fixed.
+            if (nextFact == null) {
+                Facts.problem(this@MyAppActivity)?.let {
+                    add(centered(getString(R.string.fact_problem, it), 12f, M3.onSurfaceVariant), topMarginDp = 24)
+                }
+            }
+            nextFact?.let { fact ->
                 val card = M3.card(this@MyAppActivity)
                 if (fact.emoji.isNotEmpty()) card.add(M3.text(this@MyAppActivity, fact.emoji, 28f))
                 card.add(M3.text(this@MyAppActivity, fact.text, 17f).apply { setLineSpacing(0f, 1.15f) }, topMarginDp = 6)

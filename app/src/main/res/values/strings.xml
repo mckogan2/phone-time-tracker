@@ -307,4 +307,5 @@
     <string name="extra_max_note">Each kid can earn up to %1$d minutes a day.</string>
     <string name="play_button">Play</string>
     <string name="parents_entry">Parents</string>
+    <string name="fact_problem">No fact yet: %1$s</string>
 </resources>

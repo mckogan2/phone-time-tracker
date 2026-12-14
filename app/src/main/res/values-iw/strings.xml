@@ -311,4 +311,5 @@
     <string name="extra_max_note">כל ילד יכול להרוויח עד %1$d דקות ביום.</string>
     <string name="play_button">לשחק</string>
     <string name="parents_entry">הורים</string>
+    <string name="fact_problem">אין עובדה עדיין: %1$s</string>
 </resources>

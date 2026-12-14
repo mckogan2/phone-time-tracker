@@ -20,7 +20,8 @@ import java.net.URLEncoder
  * Short facts for the parents' 30-second wait. A random featured Wikipedia article (in the app's
  * language) is rewritten by Gemini (Firebase AI Logic) into one short, accurate fun fact.
  * A few facts are prepared in the background so one is ready the moment the wait starts.
- * Any failure (offline, quota, odd answer) is skipped quietly: the wait then shows only the ring.
+ * Any failure (offline, quota, odd answer) is skipped; the last one is kept in [problem], so the wait
+ * screen can say which step failed instead of showing only the ring.
  */
 object Facts {
 
@@ -43,6 +44,18 @@ object Facts {
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The last HTTP status or error from Wikipedia, and the last error from Gemini, for [problem]. */
+    @Volatile private var lastHttp = ""
+    @Volatile private var lastGemini = ""
+
+    /** Why no fact was ready the last time one was being prepared (null when the last one worked). */
+    fun problem(context: Context): String? =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("problem", null)
+
+    private fun note(app: Context, problem: String?) {
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("problem", problem).apply()
+    }
     @Volatile private var refilling = false
 
     private fun lang(context: Context): String =
@@ -69,14 +82,21 @@ object Facts {
     /** Prepares facts in the background until [QUEUE_SIZE] are ready. Safe to call often. */
     fun refill(context: Context) {
         val app = context.applicationContext
-        if (refilling || !Sync.isConfigured(app)) return
+        if (refilling) return
+        if (!Sync.isConfigured(app)) {
+            note(app, "Firebase is not set up")
+            return
+        }
         refilling = true
         scope.launch {
             try {
                 val lang = lang(app)
                 var attempts = 0
                 while (queueSize(app, lang) < QUEUE_SIZE && attempts++ < MAX_ATTEMPTS) {
-                    makeOne(app, lang)?.let { push(app, lang, it) }
+                    makeOne(app, lang)?.let {
+                        push(app, lang, it)
+                        note(app, null)
+                    }
                 }
             } finally {
                 refilling = false
@@ -95,23 +115,39 @@ object Facts {
     }
 
     private suspend fun makeOne(app: Context, lang: String): Fact? = runCatching {
-        val title = randomTitle(app, lang) ?: return null
+        val title = randomTitle(app, lang) ?: run {
+            note(app, "Wikipedia article list: ${lastHttp.ifEmpty { "empty" }}")
+            return null
+        }
         // The article's whole opening section (plain text), so there's enough material for a
         // longer fact without the model adding anything of its own.
         val page = getJson(
             "https://$lang.wikipedia.org/w/api.php?action=query&format=json&formatversion=2" +
                 "&prop=extracts%7Cinfo&exintro=1&explaintext=1&inprop=url&redirects=1&titles=" +
                 URLEncoder.encode(title, "UTF-8")
-        )?.optJSONObject("query")?.optJSONArray("pages")?.optJSONObject(0) ?: return null
+        )?.optJSONObject("query")?.optJSONArray("pages")?.optJSONObject(0) ?: run {
+            note(app, "Wikipedia article: ${lastHttp.ifEmpty { "no page" }}")
+            return null
+        }
         val extract = page.optString("extract").trim().take(MAX_EXTRACT)
-        if (extract.length < 200) return null
+        // Short intros are fine: the fact is shorter still. (200 skipped too many articles.)
+        if (extract.length < 80) {
+            note(app, "Wikipedia article too short")
+            return null
+        }
         val display = page.optString("title", title)
         val url = page.optString("fullurl").replace("://$lang.wikipedia.org", "://$lang.m.wikipedia.org")
-        val answer = askGemini(app, lang, display, extract) ?: return null
+        val answer = askGemini(app, lang, display, extract) ?: run {
+            note(app, "Gemini: ${lastGemini.ifEmpty { "no answer" }}")
+            return null
+        }
         val text = answer.optString("fact").trim()
-        if (text.length < 120 || text.length > 900) return null
+        if (text.length < 120 || text.length > 900) {
+            note(app, "Gemini answer length ${text.length}")
+            return null
+        }
         Fact(text, answer.optString("emoji").trim().take(4), display, url)
-    }.getOrNull()
+    }.onFailure { note(app, "Error: ${it.javaClass.simpleName}") }.getOrNull()
 
     private suspend fun askGemini(app: Context, lang: String, title: String, extract: String): JSONObject? {
         val language = if (lang == "he") "Hebrew" else "English"
@@ -135,7 +171,9 @@ object Facts {
                     responseSchema = schema
                 },
             )
-            val text = runCatching { model.generateContent(prompt).text }.getOrNull() ?: continue
+            val text = runCatching { model.generateContent(prompt).text }
+                .onFailure { lastGemini = "$name: ${it.javaClass.simpleName} ${it.message.orEmpty().take(80)}" }
+                .getOrNull() ?: continue
             prefs.edit().putString("model", name).apply()
             return runCatching { JSONObject(text) }.getOrNull()
         }
@@ -187,9 +225,16 @@ object Facts {
         conn.connectTimeout = 10_000
         conn.readTimeout = 10_000
         return try {
-            if (conn.responseCode != 200) null
-            else JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            val code = conn.responseCode
+            if (code != 200) {
+                lastHttp = "HTTP $code"
+                null
+            } else {
+                lastHttp = ""
+                JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            }
         } catch (e: Exception) {
+            lastHttp = e.javaClass.simpleName
             null
         } finally {
             conn.disconnect()
