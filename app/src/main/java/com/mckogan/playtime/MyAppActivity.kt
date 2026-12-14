@@ -197,7 +197,7 @@ class MyAppActivity : Activity() {
         finish()
     }
 
-    private fun chooseTime() = screen(Step.CHOOSE) {
+    private fun chooseTime(): Unit = screen(Step.CHOOSE) {
         question(getString(R.string.myapp_how_long))
         // Two rows of three: 1 3 5 / 10 15 30 minutes.
         for ((r, minutesRow) in TIME_OPTIONS.chunked(3).withIndex()) {
