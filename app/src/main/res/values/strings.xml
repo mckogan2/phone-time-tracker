@@ -308,4 +308,6 @@
     <string name="play_button">Play</string>
     <string name="parents_entry">Parents</string>
     <string name="fact_problem">No fact yet: %1$s</string>
+    <string name="fact_next">Another fact</string>
+    <string name="fact_none">No other fact is ready yet</string>
 </resources>

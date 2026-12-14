@@ -312,4 +312,6 @@
     <string name="play_button">לשחק</string>
     <string name="parents_entry">הורים</string>
     <string name="fact_problem">אין עובדה עדיין: %1$s</string>
+    <string name="fact_next">עובדה אחרת</string>
+    <string name="fact_none">אין עדיין עובדה נוספת</string>
 </resources>

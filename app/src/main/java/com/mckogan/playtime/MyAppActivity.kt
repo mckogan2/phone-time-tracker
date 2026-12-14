@@ -40,6 +40,8 @@ class MyAppActivity : Activity() {
     private var waitingForParent = false
     private var step = Step.NONE
     private var animator: ValueAnimator? = null
+    /** The fact on screen. It stays when the minutes appear, so it can be read to the end. */
+    private var shownFact: Facts.Fact? = null
 
     private enum class Step { NONE, WHO, CHOOSE, MORE, COUNTDOWN }
 
@@ -70,6 +72,7 @@ class MyAppActivity : Activity() {
         if (newPkg == pkg && step != Step.NONE) return
         setIntent(intent)
         stopCountdown()
+        shownFact = null
         pkg = newPkg
         appName = runCatching {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
@@ -211,6 +214,7 @@ class MyAppActivity : Activity() {
             add(row, topMarginDp = if (r == 0) 32 else 10)
         }
         action(getString(R.string.myapp_close), M3.Style.TEXT, topDp = 16) { close() }
+        factCard { chooseTime() }
     }
 
     /** Time's up: more costs a 30-second pause. */
@@ -252,27 +256,14 @@ class MyAppActivity : Activity() {
                 gravity = Gravity.CENTER_HORIZONTAL
             })
             // Something worth reading while waiting (if one is ready).
-            val nextFact = Facts.next(this@MyAppActivity)
+            if (shownFact == null) shownFact = Facts.next(this@MyAppActivity)
             // No fact ready: say which step failed, so it can be fixed.
-            if (nextFact == null) {
+            if (shownFact == null) {
                 Facts.problem(this@MyAppActivity)?.let {
                     add(centered(getString(R.string.fact_problem, it), 12f, M3.onSurfaceVariant), topMarginDp = 24)
                 }
             }
-            nextFact?.let { fact ->
-                val card = M3.card(this@MyAppActivity)
-                if (fact.emoji.isNotEmpty()) card.add(M3.text(this@MyAppActivity, fact.emoji, 28f))
-                card.add(M3.text(this@MyAppActivity, fact.text, 17f).apply { setLineSpacing(0f, 1.15f) }, topMarginDp = 6)
-                if (fact.title.isNotEmpty()) {
-                    // Tap to read the whole article (this also leaves the wait, like Close).
-                    card.add(
-                        M3.button(this@MyAppActivity, getString(R.string.fact_source, fact.title), M3.Style.TEXT) { openArticle(fact) },
-                        topMarginDp = 8,
-                        fill = false,
-                    )
-                }
-                add(card, topMarginDp = 24)
-            }
+            factCard { countdown() }
             action(getString(R.string.myapp_close), M3.Style.FILLED, topDp = 24) { close() }
 
             ring.progress = startFraction
@@ -297,6 +288,38 @@ class MyAppActivity : Activity() {
                 start()
             }
         }
+    }
+
+    /**
+     * The fact in a card: its emoji and text, a link to the article, and Another fact to swap it
+     * for the next prepared one. [redraw] draws the current screen again with the new fact.
+     */
+    private fun LinearLayout.factCard(redraw: () -> Unit) {
+        val fact = shownFact ?: return
+        val card = M3.card(this@MyAppActivity)
+        if (fact.emoji.isNotEmpty()) card.add(M3.text(this@MyAppActivity, fact.emoji, 28f))
+        card.add(M3.text(this@MyAppActivity, fact.text, 17f).apply { setLineSpacing(0f, 1.15f) }, topMarginDp = 6)
+        val actions = Ui.row(this@MyAppActivity)
+        if (fact.title.isNotEmpty()) {
+            // Tap to read the whole article (this also leaves the wait, like Close).
+            actions.addView(
+                M3.button(this@MyAppActivity, getString(R.string.fact_source, fact.title), M3.Style.TEXT) { openArticle(fact) },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+            )
+        } else {
+            actions.addView(View(this@MyAppActivity), LinearLayout.LayoutParams(0, 1, 1f))
+        }
+        actions.addView(M3.button(this@MyAppActivity, getString(R.string.fact_next), M3.Style.TONAL) {
+            val next = Facts.next(this@MyAppActivity)
+            if (next == null) {
+                android.widget.Toast.makeText(this@MyAppActivity, R.string.fact_none, android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                shownFact = next
+                redraw()
+            }
+        })
+        card.add(actions, topMarginDp = 8)
+        add(card, topMarginDp = 24)
     }
 
     private fun openArticle(fact: Facts.Fact) {
@@ -353,6 +376,7 @@ class MyAppActivity : Activity() {
     }
 
     private fun close() {
+        shownFact = null
         store.endMyApp(pkg)
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
