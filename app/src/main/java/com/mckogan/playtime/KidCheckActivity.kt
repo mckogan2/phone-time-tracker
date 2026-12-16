@@ -35,7 +35,7 @@ class KidCheckActivity : Activity() {
         super.onCreate(savedInstanceState)
         store = Store(this)
         val found = store.kid(intent.getStringExtra(EXTRA_KID))
-        mode = store.kidLockMode
+        mode = found?.let { store.lockModeFor(it) } ?: store.kidLockMode
         if (found == null) {
             finish()
             return

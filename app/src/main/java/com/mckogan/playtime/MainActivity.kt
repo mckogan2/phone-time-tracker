@@ -485,7 +485,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, GuardService.hoursClosedText(this, store), Toast.LENGTH_LONG).show()
             return
         }
-        if (store.kidLockMode == Store.LOCK_OFF) {
+        if (store.lockModeFor(kid) == Store.LOCK_OFF) {
             startPlaying(kid)
         } else {
             startActivityForResult(

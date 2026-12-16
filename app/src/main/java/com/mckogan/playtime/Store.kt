@@ -27,8 +27,10 @@ data class Kid(
     /** A parent's one-day change to the allowance: it applies on [adjustDay] only. */
     val adjustDay: String? = null,
     val adjustMinutes: Int = 0,
-    /** Math questions for earning time: 1 = up to 200 (+ − ×), 2 = up to 1000 (+ −). */
+    /** Math questions for earning time: 1 = up to 200, 2 = up to 400 (both + − ×), 3 = up to 100 (+ −). */
     val mathLevel: Int = 1,
+    /** "Is it really you?" for this kid (a LOCK_ value), or null to use the family's older shared choice. */
+    val lockMode: String? = null,
 )
 
 /** All app state, kept in SharedPreferences so it survives restarts. */
@@ -67,6 +69,7 @@ class Store(context: Context) {
                 o.optString("adjDay").ifEmpty { null },
                 o.optInt("adjMin"),
                 o.optInt("math", 1),
+                o.optString("lock").ifEmpty { null },
             )
         }
     }
@@ -88,6 +91,7 @@ class Store(context: Context) {
                     .put("adjDay", it.adjustDay ?: "")
                     .put("adjMin", it.adjustMinutes)
                     .put("math", it.mathLevel)
+                    .put("lock", it.lockMode ?: "")
             )
         }
         prefs.edit().putString(KEY_KIDS, arr.toString()).apply()
@@ -213,7 +217,14 @@ class Store(context: Context) {
     }
 
     /** True if the current protection mode needs a secret this kid doesn't have yet. */
-    fun missingSecret(kid: Kid): Boolean = when (kidLockMode) {
+    /** This kid's check: their own choice, or the family's shared one for kids set up before it was per kid. */
+    fun lockModeFor(kid: Kid): String = kid.lockMode ?: kidLockMode
+
+    fun setKidLockMode(kidId: String, mode: String) {
+        saveKids(kids().map { if (it.id == kidId) it.copy(lockMode = mode) else it })
+    }
+
+    fun missingSecret(kid: Kid): Boolean = when (lockModeFor(kid)) {
         LOCK_PICTURE -> kid.secretPicture == null
         LOCK_NUMBER -> kid.secretNumber == null
         else -> false

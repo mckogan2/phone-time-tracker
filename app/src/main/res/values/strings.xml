@@ -311,4 +311,6 @@
     <string name="fact_problem">No fact yet: %1$s</string>
     <string name="fact_next">Another fact</string>
     <string name="fact_none">No other fact is ready yet</string>
+    <string name="lock_per_kid">Different for each kid</string>
+    <string name="lock_for_kid">Kid check for %1$s</string>
 </resources>

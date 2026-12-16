@@ -315,4 +315,6 @@
     <string name="fact_problem">אין עובדה עדיין: %1$s</string>
     <string name="fact_next">עובדה אחרת</string>
     <string name="fact_none">אין עדיין עובדה נוספת</string>
+    <string name="lock_per_kid">שונה לכל ילד</string>
+    <string name="lock_for_kid">בדיקת ילד עבור %1$s</string>
 </resources>

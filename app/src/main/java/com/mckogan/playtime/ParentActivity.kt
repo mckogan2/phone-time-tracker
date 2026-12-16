@@ -600,7 +600,9 @@ class ParentActivity : Activity() {
         }
 
         root.addView(M3.subheader(this, getString(R.string.group_kids_time)))
-        root.addView(M3.listItem(this, R.drawable.ic_face, getString(R.string.page_protection), getString(lockLabel(store.kidLockMode))) {
+        val modes = store.kids().map { store.lockModeFor(it) }.distinct()
+        val checkSummary = if (modes.size == 1) getString(lockLabel(modes[0])) else getString(R.string.lock_per_kid)
+        root.addView(M3.listItem(this, R.drawable.ic_face, getString(R.string.page_protection), checkSummary) {
             openPage(PAGE_PROTECTION)
         })
         val extraSummary = if (store.extraMethod == Store.EXTRA_METHOD_MINUTES) {
@@ -664,15 +666,30 @@ class ParentActivity : Activity() {
         else -> R.string.lock_off
     }
 
-    /** "Is it really you?" after a kid taps their name: one choice from four, with radio buttons. */
+    /** "Is it really you?" after a kid taps their name, set for each kid. Tap a kid to change theirs. */
     private fun protectionPage(root: LinearLayout) {
         root.addView(intro(getString(R.string.protection_hint)))
-        for (mode in listOf(Store.LOCK_OFF, Store.LOCK_PICTURE, Store.LOCK_NUMBER, Store.LOCK_PARENT)) {
-            root.addView(M3.listItem(this, null, getString(lockLabel(mode)), trailing = M3.radio(this, store.kidLockMode == mode)) {
-                store.kidLockMode = mode
-                render()
-            })
+        for (kid in store.kids()) {
+            root.addView(M3.listItem(
+                this, null, kid.name, getString(lockLabel(store.lockModeFor(kid))),
+                leading = Ui.kidAvatar(this, kid, Ui.kid(kid.color), 40),
+            ) { chooseLockMode(kid) })
         }
+    }
+
+    private fun chooseLockMode(kid: Kid) {
+        val current = LOCK_MODES.indexOf(store.lockModeFor(kid)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.lock_for_kid, kid.name))
+            .setSingleChoiceItems(LOCK_MODES.map { getString(lockLabel(it)) }.toTypedArray(), current) { dialog, which ->
+                dialog.dismiss()
+                store.setKidLockMode(kid.id, LOCK_MODES[which])
+                render()
+                // A secret animal or number that isn't set yet: open the kid's editor to set it.
+                store.kid(kid.id)?.let { updated -> if (store.missingSecret(updated)) editKid(updated) }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     /** What a kid gets when their time runs out, and how many solving rounds a day. */
@@ -906,7 +923,7 @@ class ParentActivity : Activity() {
             })
             addView(levels)
         }
-        val mode = store.kidLockMode
+        val mode = kid?.let { store.lockModeFor(it) } ?: store.kidLockMode
         var picture = kid?.secretPicture
         val number = EditText(this).apply {
             hint = getString(if (kid?.secretNumber != null) R.string.secret_number_keep else R.string.secret_number_hint)
@@ -1069,6 +1086,7 @@ class ParentActivity : Activity() {
         private const val PAGE_UPDATE = "update"
         private const val PAGE_EXTRA = "extra"
         private const val PAGE_PROTECTION = "protection"
+        private val LOCK_MODES = listOf(Store.LOCK_OFF, Store.LOCK_PICTURE, Store.LOCK_NUMBER, Store.LOCK_PARENT)
         private val PAGES = setOf(PAGE_PERMISSIONS, PAGE_SYNC, PAGE_PHONE, PAGE_UPDATE, PAGE_EXTRA, PAGE_PROTECTION)
         private const val MENU_EDIT = 1
         private const val MENU_RESET = 2
