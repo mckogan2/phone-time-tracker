@@ -440,6 +440,9 @@ class ParentActivity : Activity() {
         box.add(section(getString(R.string.stats_games)), topMarginDp = 24)
         for (kid in store.kids()) gameBars(box, kid, week.games[kid.id].orEmpty())
 
+        box.add(section(getString(R.string.stats_math)), topMarginDp = 24)
+        mathStats(box, week)
+
         box.add(section(getString(R.string.stats_my_apps)), topMarginDp = 24)
         if (week.myApps.isEmpty()) box.add(Ui.text(this, getString(R.string.stats_none), 15f, Ui.MUTED), topMarginDp = 8)
         for ((pkg, minutes) in week.myApps) {
@@ -484,6 +487,57 @@ class ParentActivity : Activity() {
             box.add(labels, topMarginDp = 4)
         }
     }
+
+    /**
+     * Each kid's math for the week: one line per day with answers (weekday, a green and red bar, "7 ✓ 3 ✗",
+     * time earned), then the week by kind ("Subtraction: 4 of 9 right").
+     */
+    private fun mathStats(box: LinearLayout, week: Stats.Week) {
+        val anyone = week.math.values.any { days -> days.any { it.total > 0 } }
+        if (!anyone) {
+            box.add(Ui.text(this, getString(R.string.stats_math_none), 15f, Ui.MUTED), topMarginDp = 8)
+            return
+        }
+        for (kid in store.kids()) {
+            val days = week.math[kid.id] ?: continue
+            if (days.none { it.total > 0 }) continue
+            box.add(Ui.text(this, kid.name, 16f, Ui.kid(kid.color), bold = true), topMarginDp = 12)
+            val max = days.maxOf { it.total }.coerceAtLeast(1)
+            for ((i, d) in days.withIndex()) {
+                if (d.total == 0) continue
+                val line = Ui.row(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                line.addView(Ui.text(this, Stats.weekday(week.days[i]), 13f, Ui.MUTED), LinearLayout.LayoutParams(dp(40), LinearLayout.LayoutParams.WRAP_CONTENT))
+                // The bar's length is the day's answers (compared with the busiest day); green part right, red part wrong.
+                val track = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+                val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                if (d.right > 0) bar.addView(View(this).apply { background = Ui.rounded(M3.success, 4, this@ParentActivity) },
+                    LinearLayout.LayoutParams(0, dp(12), d.right.toFloat()))
+                if (d.wrong > 0) bar.addView(View(this).apply { background = Ui.rounded(M3.error, 4, this@ParentActivity) },
+                    LinearLayout.LayoutParams(0, dp(12), d.wrong.toFloat()))
+                track.addView(bar, LinearLayout.LayoutParams(0, dp(12), d.total.toFloat()))
+                if (max > d.total) track.addView(View(this), LinearLayout.LayoutParams(0, dp(12), (max - d.total).toFloat()))
+                line.addView(track, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val earned = if (d.earnedMs > 0) "  +" + Ui.formatClock(d.earnedMs) else ""
+                line.addView(Ui.text(this, getString(R.string.stats_math_day, d.right, d.wrong) + earned, 13f).apply {
+                    setPadding(dp(8), 0, 0, 0)
+                })
+                box.add(line, topMarginDp = 6)
+            }
+            for (kind in MathPuzzle.KINDS) {
+                val right = days.sumOf { it.byKind[kind]?.first ?: 0 }
+                val total = right + days.sumOf { it.byKind[kind]?.second ?: 0 }
+                if (total == 0) continue
+                box.add(Ui.text(this, getString(R.string.stats_math_kind, kindName(kind), right, total), 14f, M3.onSurfaceVariant), topMarginDp = 4)
+            }
+        }
+    }
+
+    private fun kindName(kind: String) = getString(when (kind) {
+        MathPuzzle.KIND_ADD -> R.string.math_kind_add
+        MathPuzzle.KIND_SUB -> R.string.math_kind_sub
+        MathPuzzle.KIND_MUL -> R.string.math_kind_mul
+        else -> R.string.math_kind_pic
+    })
 
     /** A kid's top games for the week as horizontal bars, in their color. */
     private fun gameBars(box: LinearLayout, kid: Kid, games: List<Pair<String, Long>>) {

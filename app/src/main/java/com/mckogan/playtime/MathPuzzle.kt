@@ -6,7 +6,8 @@ import kotlin.random.Random
  * Questions a kid answers to earn time. Every question is random.
  * Typed answers: addition, subtraction, small multiplication. Level 1: addition up to 200, subtraction from up to 100
  * taking away at most 20, multiplication up to 10 x 5. Level 2: addition up to 400, subtraction within the same hundred.
- * Level 3 (the easiest, [LEVEL_100]): addition and subtraction with numbers from 0 to 100, no multiplication.
+ * Level 3 (the easiest, [LEVEL_100]): addition up to 100, subtraction from up to 100 taking away at most 20,
+ * no multiplication.
  * Picture questions (four choices): a picture stands for a hidden number, e.g. "10 + 😀 = 13". Numbers up to 50.
  */
 object MathPuzzle {
@@ -19,17 +20,27 @@ object MathPuzzle {
     /** The "up to 100" level. Numbered 3 so the kids already set to 1 or 2 keep their level. */
     const val LEVEL_100 = 3
 
+    /** The kind of a question, for the parents' stats: "add", "sub", "mul" or "pic" (picture). */
+    fun kind(q: Question): String = when {
+        q.options != null -> KIND_PICTURE
+        "+" in q.text -> KIND_ADD
+        "−" in q.text -> KIND_SUB
+        else -> KIND_MUL
+    }
+
+    const val KIND_ADD = "add"
+    const val KIND_SUB = "sub"
+    const val KIND_MUL = "mul"
+    const val KIND_PICTURE = "pic"
+    val KINDS = listOf(KIND_ADD, KIND_SUB, KIND_MUL, KIND_PICTURE)
+
     fun make(level: Int, rng: Random = Random.Default): Question =
         if (level == LEVEL_100) makeUpTo100(rng) else makeLevel1or2(level, rng)
 
-    /** Numbers from 0 to 100: sums up to 100, and subtractions that never go below 0. Plus picture questions. */
+    /** Sums up to 100, subtractions from up to 100 taking away at most 20 ("57 − 13"), and picture questions. */
     private fun makeUpTo100(rng: Random): Question = when (rng.nextInt(3)) {
         0 -> addition(100, rng)
-        1 -> {
-            val a = rng.nextInt(1, 101)
-            val b = rng.nextInt(1, a + 1)
-            Question("$a − $b = ?", (a - b).toString())
-        }
+        1 -> subtractionFrom100(rng)
         else -> picture(rng)
     }
 

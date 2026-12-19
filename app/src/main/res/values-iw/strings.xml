@@ -317,4 +317,12 @@
     <string name="fact_none">אין עדיין עובדה נוספת</string>
     <string name="lock_per_kid">שונה לכל ילד</string>
     <string name="lock_for_kid">בדיקת ילד עבור %1$s</string>
+    <string name="stats_math">חשבון</string>
+    <string name="stats_math_none">השבוע לא נענו שאלות.</string>
+    <string name="stats_math_day">%1$d ✓  %2$d ✗</string>
+    <string name="stats_math_kind">%1$s: %2$d מתוך %3$d נכון</string>
+    <string name="math_kind_add">חיבור</string>
+    <string name="math_kind_sub">חיסור</string>
+    <string name="math_kind_mul">כפל</string>
+    <string name="math_kind_pic">שאלות תמונה</string>
 </resources>

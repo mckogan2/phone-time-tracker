@@ -336,6 +336,24 @@ class Store(context: Context) {
         day.put(key, day.optInt(key) + 1)
     }
 
+    /** A math answer: kept per kid and kind as {math: {kidId: {"addR": n, "addW": n, …}}}. */
+    fun recordMathAnswer(kidId: String, kind: String, right: Boolean) = bumpHistory { day ->
+        val kid = mathHistory(day, kidId)
+        val key = kind + if (right) "R" else "W"
+        kid.put(key, kid.optInt(key) + 1)
+    }
+
+    /** Time earned by solving, per kid: {math: {kidId: {"earnedMs": ms}}}. */
+    fun recordMathEarned(kidId: String, ms: Long) = bumpHistory { day ->
+        val kid = mathHistory(day, kidId)
+        kid.put("earnedMs", kid.optLong("earnedMs") + ms)
+    }
+
+    private fun mathHistory(day: JSONObject, kidId: String): JSONObject {
+        val math = day.optJSONObject("math") ?: JSONObject().also { day.put("math", it) }
+        return math.optJSONObject(kidId) ?: JSONObject().also { math.put(kidId, it) }
+    }
+
     /** "Want more?" was asked for one of my apps (the wait started). */
     fun recordMoreAsked() = bumpHistory { day -> day.put("moreAsked", day.optInt("moreAsked") + 1) }
 

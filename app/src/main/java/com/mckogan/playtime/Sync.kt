@@ -20,6 +20,8 @@ import java.util.Date
  *   families/{familyId}                 shared settings (see Store.sharedSettings) + members (phone uids)
  *   families/{familyId}/days/{date}     kids.{kidId}.devices.{phoneId} = ms counted on that phone
  *                                       kids.{kidId}.adjustMs          = +15 min bonuses and resets
+ *                                       kids.{kidId}.math.{kind}{R|W}  = right / wrong math answers
+ *                                       kids.{kidId}.math.earnedMs     = time earned by solving
  *   joinCodes/{code}                    { familyId, expiresAt }: lets a new phone join for 24 hours
  *
  * Phones sign in anonymously (no account). Without a family, nothing here runs and the phone
@@ -201,6 +203,20 @@ object Sync {
             kids[kid.id] = mapOf("devices" to mapOf(me to ms), "games" to mapOf(me to gameMap))
         }
         if (kids.isNotEmpty()) day(familyId, date).set(mapOf("kids" to kids), SetOptions.merge())
+    }
+
+    /** Adds one math answer (and any earned time) to today's family counts, so the parents' Stats see it. */
+    fun pushMath(context: Context, kidId: String, kind: String, right: Boolean, earnedMs: Long = 0L) {
+        val app = context.applicationContext
+        val store = Store(app)
+        val familyId = store.familyId ?: return
+        if (!isConfigured(app)) return
+        val math = mutableMapOf<String, Any>(kind + (if (right) "R" else "W") to FieldValue.increment(1))
+        if (earnedMs > 0) math["earnedMs"] = FieldValue.increment(earnedMs)
+        day(familyId, store.today()).set(
+            mapOf("kids" to mapOf(kidId to mapOf("math" to math))),
+            SetOptions.merge(),
+        )
     }
 
     private fun pushAdjust(app: Context, kidId: String, date: String, deltaMs: Long) {

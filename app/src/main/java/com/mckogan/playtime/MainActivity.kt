@@ -421,8 +421,14 @@ class MainActivity : Activity() {
         mathAnswer = ""
         mathResults.add(right)
         if (right) Ui.tick(this) else Voice.buzz(this)
-        if (mathResults.size >= Store.MATH_SESSION_QUESTIONS) {
-            store.finishSession(kid.id, mathResults.count { it } * Store.MATH_STEP_MS)
+        val kind = MathPuzzle.kind(q)
+        store.recordMathAnswer(kid.id, kind, right)
+        val done = mathResults.size >= Store.MATH_SESSION_QUESTIONS
+        val earned = if (done) mathResults.count { it } * Store.MATH_STEP_MS else 0L
+        if (earned > 0) store.recordMathEarned(kid.id, earned)
+        Sync.pushMath(this, kid.id, kind, right, earned)
+        if (done) {
+            store.finishSession(kid.id, earned)
             Sync.flush(this)
         } else {
             mathQuestion = MathPuzzle.make(kid.mathLevel)
