@@ -366,6 +366,28 @@ class ParentActivity : Activity() {
     // ---- Games ----
 
     private fun gamesTab(root: LinearLayout) {
+        // Allowed games count against the daily time; restricted ones are blocked unless the switch is on (until midnight).
+        val allowSwitch = M3.switch(this, store.allowRestricted) {
+            store.allowRestricted = it
+            render()
+        }
+        root.addView(M3.listItem(this, R.drawable.ic_lock, getString(R.string.allow_restricted_title), getString(R.string.allow_restricted_sub), trailing = allowSwitch) {
+            allowSwitch.toggle()
+        })
+
+        val all = store.sortByRecentUse(store.games().map { it to label(it) }, { it.first }, { it.second })
+        val allowed = store.allowedGames()
+        root.addView(M3.subheader(this, getString(R.string.allowed_games), getString(R.string.edit)) { chooseAllowed() })
+        val allowedRows = all.filter { it.first in allowed }
+        if (allowedRows.isEmpty()) root.addView(intro(getString(R.string.no_allowed_games)))
+        for ((pkg, name) in allowedRows) root.addView(M3.listItem(this, null, name, leading = appIcon(pkg)))
+
+        root.addView(M3.subheader(this, getString(R.string.restricted_games), getString(R.string.edit)) { chooseAllowed() })
+        val restrictedRows = all.filter { it.first !in allowed }
+        root.addView(intro(getString(if (restrictedRows.isEmpty()) R.string.no_restricted_games else R.string.restricted_hint)))
+        for ((pkg, name) in restrictedRows) root.addView(M3.listItem(this, null, name, leading = appIcon(pkg)))
+
+        M3.addDivider(root)
         val auto = M3.switch(this, store.autoGames) {
             store.autoGames = it
             render()
@@ -1064,6 +1086,28 @@ class ParentActivity : Activity() {
                 sorted.forEachIndexed { i, (pkg, _) ->
                     if (checked[i] != (pkg in before)) store.setGameChoice(pkg, checked[i])
                 }
+                render()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Ticks the games that are allowed; every other game stays restricted. */
+    private fun chooseAllowed() {
+        val games = store.sortByRecentUse(store.games().map { it to label(it) }, { it.first }, { it.second })
+        if (games.isEmpty()) {
+            Toast.makeText(this, R.string.no_games_timed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val allowed = store.allowedGames()
+        val checked = games.map { it.first in allowed }.toBooleanArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.allowed_games_pick)
+            .setMultiChoiceItems(games.map { it.second }.toTypedArray(), checked) { _, i, isChecked -> checked[i] = isChecked }
+            .setPositiveButton(R.string.save) { _, _ ->
+                // Keep allowed apps that aren't games right now (e.g. uninstalled) so reinstalling keeps them allowed.
+                val shown = games.map { it.first }.toSet()
+                store.setAllowedGames(allowed - shown + games.filterIndexed { i, _ -> checked[i] }.map { it.first })
                 render()
             }
             .setNegativeButton(R.string.cancel, null)

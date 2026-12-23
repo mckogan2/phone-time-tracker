@@ -321,4 +321,14 @@
     <string name="math_kind_sub">Subtraction</string>
     <string name="math_kind_mul">Multiplication</string>
     <string name="math_kind_pic">Picture questions</string>
+    <string name="allow_restricted_title">Allow restricted games</string>
+    <string name="allow_restricted_sub">Until midnight. They count against the daily time.</string>
+    <string name="allowed_games">Allowed games</string>
+    <string name="allowed_games_pick">Which games are allowed?</string>
+    <string name="no_allowed_games">No allowed games yet. Tap Edit to choose them.</string>
+    <string name="restricted_games">Restricted games</string>
+    <string name="restricted_hint">Blocked unless restricted games are allowed. New games start here.</string>
+    <string name="no_restricted_games">No restricted games.</string>
+    <string name="restricted_title">%1$s isn\'t allowed</string>
+    <string name="restricted_subtitle">Pick another game, or ask a parent.</string>
 </resources>

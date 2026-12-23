@@ -325,4 +325,14 @@
     <string name="math_kind_sub">חיסור</string>
     <string name="math_kind_mul">כפל</string>
     <string name="math_kind_pic">שאלות תמונה</string>
+    <string name="allow_restricted_title">לאפשר משחקים חסומים</string>
+    <string name="allow_restricted_sub">עד חצות. הזמן נספר מהזמן היומי.</string>
+    <string name="allowed_games">משחקים מותרים</string>
+    <string name="allowed_games_pick">אילו משחקים מותרים?</string>
+    <string name="no_allowed_games">עדיין אין משחקים מותרים. הקישו על עריכה כדי לבחור.</string>
+    <string name="restricted_games">משחקים חסומים</string>
+    <string name="restricted_hint">חסומים אלא אם הורה מאפשר אותם. משחקים חדשים נכנסים לכאן.</string>
+    <string name="no_restricted_games">אין משחקים חסומים.</string>
+    <string name="restricted_title">%1$s לא מותר</string>
+    <string name="restricted_subtitle">בחרו משחק אחר, או בקשו מהורה.</string>
 </resources>

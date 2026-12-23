@@ -142,7 +142,9 @@ class GuardService : Service() {
 
         val parentPlaying = store.parentPlaying()
         val kid = if (parentPlaying) null else store.activeKid()
-        val inGame = foregroundPkg in store.games()
+        // A restricted game that is blocked right now is covered, so its time doesn't count.
+        val restrictedNow = store.blockedAsRestricted(foregroundPkg)
+        val inGame = foregroundPkg in store.games() && !restrictedNow
         if (kid != null) {
             if (inGame && power.isInteractive) {
                 store.addUsed(kid.id, delta, foregroundPkg)
@@ -157,7 +159,7 @@ class GuardService : Service() {
         val myApp = foregroundPkg?.takeIf { it in store.myApps() }
         if (myApp == null) allowedInFront = null
 
-        if (changed || inGame || myApp != null || foregroundPkg in PROTECTED_PACKAGES) enforce()
+        if (changed || inGame || restrictedNow || myApp != null || foregroundPkg in PROTECTED_PACKAGES) enforce()
         val activeKid = if (parentPlaying) null else store.activeKid()
         updateBubble(activeKid, activeKid != null && inGame && cover == null && power.isInteractive)
         updateNotification()
@@ -235,6 +237,17 @@ class GuardService : Service() {
 
         if (pkg !in store.games() || store.parentPlaying()) {
             hideCover()
+            return
+        }
+
+        // Restricted games are blocked whatever the time, unless a parent allowed them for today.
+        if (store.blockedAsRestricted(pkg)) {
+            block(
+                Intent(this, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_REASON, MainActivity.REASON_RESTRICTED)
+                    .putExtra(MainActivity.EXTRA_GAME, pkg),
+                getString(R.string.restricted_title, appLabel(pkg)),
+            )
             return
         }
 

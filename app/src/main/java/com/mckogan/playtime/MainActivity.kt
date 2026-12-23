@@ -104,6 +104,7 @@ class MainActivity : Activity() {
         val (title, subtitle) = when (reason) {
             REASON_WHO -> getString(R.string.who_title) to getString(R.string.who_subtitle)
             REASON_HOURS -> GuardService.hoursClosedText(this, store) to getString(R.string.hours_subtitle)
+            REASON_RESTRICTED -> getString(R.string.restricted_title, appName(blockedGame)) to getString(R.string.restricted_subtitle)
             REASON_TIME_UP -> {
                 val name = store.kid(blockedKidId)?.name
                 (name?.let { getString(R.string.time_up_name, it) } ?: getString(R.string.time_up_title)) to
@@ -158,7 +159,7 @@ class MainActivity : Activity() {
         // A game was opened and no one is playing yet: a parent can just play it (fingerprint, no time).
         val game = blockedGame
         // Outside game hours a parent can play a kids' game (no time limit, until the screen turns off).
-        if (game != null && (reason == REASON_WHO || reason == REASON_HOURS)) {
+        if (game != null && (reason == REASON_WHO || reason == REASON_HOURS || reason == REASON_RESTRICTED)) {
             root.add(M3.button(this, getString(R.string.parent_plays_now), M3.Style.OUTLINED, R.drawable.ic_lock, 16f, 52) {
                 startActivityForResult(
                     Intent(this, PinActivity::class.java).putExtra(PinActivity.EXTRA_MODE, PinActivity.MODE_VERIFY),
@@ -522,13 +523,16 @@ class MainActivity : Activity() {
         val game = blockedGame
         reason = null
         blockedGame = null
-        if (game != null && launch(game)) return
+        if (game != null && !store.blockedAsRestricted(game) && launch(game)) return
         render()
     }
 
+    private fun appName(pkg: String?): String =
+        pkg?.let { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)).toString() }.getOrNull() } ?: ""
+
     private fun gamePicker(root: LinearLayout) {
         val games = store.sortByRecentUse(
-            store.games().mapNotNull { pkg ->
+            store.games().filterNot { store.blockedAsRestricted(it) }.mapNotNull { pkg ->
                 runCatching {
                     val info = packageManager.getApplicationInfo(pkg, 0)
                     Triple(pkg, packageManager.getApplicationLabel(info).toString(), packageManager.getApplicationIcon(info))
@@ -579,6 +583,7 @@ class MainActivity : Activity() {
         const val REASON_WHO = "who"
         const val REASON_TIME_UP = "time_up"
         const val REASON_HOURS = "hours"
+        const val REASON_RESTRICTED = "restricted"
         private const val REQUEST_KID_CHECK = 1
         private const val REQUEST_PARENT = 2
     }

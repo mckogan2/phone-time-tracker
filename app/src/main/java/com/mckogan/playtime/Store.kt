@@ -552,6 +552,29 @@ class Store(context: Context) {
             sharedChanged()
         }
 
+    // Allowed games count against the daily time. Every other game is restricted: blocked, unless a parent
+    // turned on "Allow restricted games" for today (then they count against the time too). New games start restricted.
+
+    fun allowedGames(): Set<String> = prefs.getStringSet(KEY_ALLOWED_GAMES, emptySet())!!.toSet()
+
+    fun setAllowedGames(pkgs: Set<String>) {
+        prefs.edit().putStringSet(KEY_ALLOWED_GAMES, pkgs).apply()
+        sharedChanged()
+    }
+
+    fun isRestricted(pkg: String?): Boolean = pkg != null && pkg in games() && pkg !in allowedGames()
+
+    /** True while the parents' switch is on. It turns itself off at midnight (it is stored as the day it was set). */
+    var allowRestricted: Boolean
+        get() = prefs.getString(KEY_RESTRICTED_DAY, null) == today()
+        set(value) {
+            prefs.edit().apply { if (value) putString(KEY_RESTRICTED_DAY, today()) else remove(KEY_RESTRICTED_DAY) }.apply()
+            sharedChanged()
+        }
+
+    /** A restricted game that can't be played right now. */
+    fun blockedAsRestricted(pkg: String?): Boolean = isRestricted(pkg) && !allowRestricted
+
     private fun addedGames(): Set<String> = prefs.getStringSet(KEY_GAMES, emptySet())!!.toSet()
 
     private fun excludedGames(): Set<String> = prefs.getStringSet(KEY_EXCLUDED_GAMES, emptySet())!!.toSet()
@@ -667,6 +690,8 @@ class Store(context: Context) {
         "autoGames" to autoGames,
         "addedGames" to addedGames().toList(),
         "excludedGames" to excludedGames().toList(),
+        "allowedGames" to allowedGames().toList(),
+        "allowRestrictedDay" to (prefs.getString(KEY_RESTRICTED_DAY, null) ?: ""),
         "kidLockMode" to kidLockMode,
         "extraMethod" to extraMethod,
         "mathSessionsPerDay" to mathSessionsPerDay,
@@ -686,6 +711,8 @@ class Store(context: Context) {
         (data["autoGames"] as? Boolean)?.let { e.putBoolean(KEY_AUTO_GAMES, it) }
         (data["addedGames"] as? List<*>)?.let { e.putStringSet(KEY_GAMES, it.filterIsInstance<String>().toSet()) }
         (data["excludedGames"] as? List<*>)?.let { e.putStringSet(KEY_EXCLUDED_GAMES, it.filterIsInstance<String>().toSet()) }
+        (data["allowedGames"] as? List<*>)?.let { e.putStringSet(KEY_ALLOWED_GAMES, it.filterIsInstance<String>().toSet()) }
+        (data["allowRestrictedDay"] as? String)?.let { if (it.isEmpty()) e.remove(KEY_RESTRICTED_DAY) else e.putString(KEY_RESTRICTED_DAY, it) }
         (data["kidLockMode"] as? String)?.let { e.putString(KEY_KID_LOCK, it) }
         (data["extraMethod"] as? String)?.let { e.putString(KEY_EXTRA_METHOD, it) }
         (data["mathSessionsPerDay"] as? Number)?.let { e.putInt(KEY_MATH_SESSIONS, it.toInt().coerceIn(1, 5)) }
@@ -787,6 +814,8 @@ class Store(context: Context) {
         private const val KEY_BUBBLE_X = "bubble_x"
         private const val KEY_BUBBLE_Y = "bubble_y"
         private const val KEY_EXCLUDED_GAMES = "excluded_games"
+        private const val KEY_ALLOWED_GAMES = "allowed_games"
+        private const val KEY_RESTRICTED_DAY = "allow_restricted_day"
         private const val KEY_AUTO_GAMES = "auto_games"
         private const val DETECT_CACHE_MS = 60_000L
 
