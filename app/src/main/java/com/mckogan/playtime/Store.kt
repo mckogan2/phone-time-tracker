@@ -572,25 +572,41 @@ class Store(context: Context) {
             sharedChanged()
         }
 
+    /** How the parents treat an app: counts against the time, blocked, or not limited at all (not a game). */
+    enum class AppState { ALLOWED, BLOCKED, FREE }
+
+    fun appState(pkg: String): AppState = when {
+        pkg !in games() -> AppState.FREE
+        pkg in allowedGames() -> AppState.ALLOWED
+        else -> AppState.BLOCKED
+    }
+
+    /** Sets one app's state: whether it is a game at all, and if so whether it is allowed. One sync for both. */
+    fun setAppState(pkg: String, state: AppState) {
+        val added = addedGames().toMutableSet()
+        val excluded = excludedGames().toMutableSet()
+        val autoGame = autoGames && pkg in detectedGames()
+        added -= pkg
+        excluded -= pkg
+        val game = state != AppState.FREE
+        if (game && !autoGame) added += pkg
+        if (!game && autoGame) excluded += pkg
+        val allowed = allowedGames().toMutableSet()
+        if (state == AppState.ALLOWED) allowed += pkg else allowed -= pkg
+        prefs.edit()
+            .putStringSet(KEY_GAMES, added)
+            .putStringSet(KEY_EXCLUDED_GAMES, excluded)
+            .putStringSet(KEY_ALLOWED_GAMES, allowed)
+            .apply()
+        sharedChanged()
+    }
+
     /** A restricted game that can't be played right now. */
     fun blockedAsRestricted(pkg: String?): Boolean = isRestricted(pkg) && !allowRestricted
 
     private fun addedGames(): Set<String> = prefs.getStringSet(KEY_GAMES, emptySet())!!.toSet()
 
     private fun excludedGames(): Set<String> = prefs.getStringSet(KEY_EXCLUDED_GAMES, emptySet())!!.toSet()
-
-    /** Records the parent's tick/untick for one app in the "Choose games" list. */
-    fun setGameChoice(pkg: String, timed: Boolean) {
-        val added = addedGames().toMutableSet()
-        val excluded = excludedGames().toMutableSet()
-        val autoTimed = autoGames && pkg in detectedGames()
-        added -= pkg
-        excluded -= pkg
-        if (timed && !autoTimed) added += pkg
-        if (!timed && autoTimed) excluded += pkg
-        prefs.edit().putStringSet(KEY_GAMES, added).putStringSet(KEY_EXCLUDED_GAMES, excluded).apply()
-        sharedChanged()
-    }
 
     /** True if the app's developer marked it as a game. */
     @Suppress("DEPRECATION") // FLAG_IS_GAME is the older way some games still use.

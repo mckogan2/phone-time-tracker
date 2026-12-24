@@ -122,7 +122,7 @@ class ParentActivity : Activity() {
         }
 
         val top = if (current == TAB_GAMES && gamesPicker) {
-            M3.topBar(this, getString(R.string.allowed_games_pick), R.drawable.ic_arrow_back, getString(R.string.cd_back)) {
+            M3.topBar(this, getString(R.string.picker_title), R.drawable.ic_arrow_back, getString(R.string.cd_back)) {
                 gamesPicker = false
                 render()
             }
@@ -439,11 +439,6 @@ class ParentActivity : Activity() {
         root.addView(M3.listItem(this, R.drawable.ic_search, getString(R.string.auto_games_title), getString(R.string.auto_games_sub), trailing = auto) {
             auto.toggle()
         })
-
-        root.addView(M3.subheader(this, getString(R.string.timed_games), getString(R.string.edit)) { chooseGames() })
-        val timed = store.sortByRecentUse(store.games().map { it to label(it) }, { it.first }, { it.second })
-        if (timed.isEmpty()) root.addView(intro(getString(R.string.no_games_timed)))
-        for ((pkg, name) in timed) root.addView(M3.listItem(this, null, name, leading = appIcon(pkg)))
 
         // Allowed hours: games are blocked outside them, even with time left.
         M3.addDivider(root)
@@ -1109,33 +1104,6 @@ class ParentActivity : Activity() {
 
     // ---- Choosing apps ----
 
-    private fun chooseGames() {
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = packageManager.queryIntentActivities(launcher, 0)
-            .map { it.activityInfo.packageName }
-            .filter { it != packageName }
-            .distinct()
-            .map { it to label(it) }
-        val detected = store.detectedGames(refresh = true)
-        val before = store.games()
-        // Games first, then everything else; within each, recently used first, then A–Z.
-        val sorted = store.sortByRecentUse(apps, { it.first }, { it.second }).sortedBy { it.first !in detected }
-        val checked = sorted.map { it.first in before }.toBooleanArray()
-        val names = sorted.map { (if (it.first in detected) "🤖 " else "") + it.second }.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.which_apps))
-            .setMultiChoiceItems(names, checked) { _, i, isChecked -> checked[i] = isChecked }
-            .setPositiveButton(R.string.save) { _, _ ->
-                sorted.forEachIndexed { i, (pkg, _) ->
-                    if (checked[i] != (pkg in before)) store.setGameChoice(pkg, checked[i])
-                }
-                render()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
-
     /** One game in the allowed grid: its icon with the name under it. [onLongPress] removes it. */
     private fun gameTile(icon: View, name: String, color: Int, onLongPress: (() -> Unit)?) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -1158,13 +1126,19 @@ class ParentActivity : Activity() {
     }
 
     /**
-     * Full-screen picker: every game with an "Allowed" or "Blocked" tag, allowed first, with a search box.
-     * Tapping a game flips it right away; the list stays as it is so the search isn't lost.
+     * Full-screen picker: every app on the phone with its state, Allowed (counts against the time), Blocked, or
+     * Not limited (not a game). Allowed first, then blocked, then the other apps, with a search box. Tapping an app
+     * opens a menu with the three states; the change applies right away and the list stays put so the search isn't lost.
      */
     private fun gamesPickerPage(root: LinearLayout) {
-        val allowed = store.allowedGames()
-        val games = store.sortByRecentUse(store.games().map { it to label(it) }, { it.first }, { it.second })
-            .sortedBy { it.first !in allowed }
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = packageManager.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.packageName }
+            .filter { it != packageName }
+            .distinct()
+        store.detectedGames(refresh = true)
+        val sorted = store.sortByRecentUse(apps.map { it to label(it) }, { it.first }, { it.second })
+            .sortedBy { store.appState(it.first).ordinal }
         val search = EditText(this).apply {
             hint = getString(R.string.search_game)
             setSingleLine()
@@ -1174,21 +1148,40 @@ class ParentActivity : Activity() {
             setHintTextColor(M3.onSurfaceVariant)
         }
         root.addView(search, LinearLayout.LayoutParams(MATCH, dp(52)).apply { setMargins(dp(16), dp(4), dp(16), dp(8)) })
-        if (games.isEmpty()) root.addView(intro(getString(R.string.no_games_timed)))
+        root.addView(intro(getString(R.string.picker_hint)))
+
         val rows = mutableListOf<Pair<String, View>>()
-        for ((pkg, name) in games) {
+        var otherHeader: View? = null
+        for ((pkg, name) in sorted) {
+            if (otherHeader == null && store.appState(pkg) == Store.AppState.FREE) {
+                otherHeader = M3.subheader(this, getString(R.string.other_apps))
+                root.addView(otherHeader)
+            }
             val tag = FrameLayout(this)
             fun showTag() {
                 tag.removeAllViews()
-                val on = pkg in store.allowedGames()
-                tag.addView(if (on) M3.chip(this, getString(R.string.tag_allowed), M3.successContainer, M3.onSuccessContainer)
-                    else M3.chip(this, getString(R.string.tag_blocked), M3.errorContainer, M3.onErrorContainer))
+                tag.addView(when (store.appState(pkg)) {
+                    Store.AppState.ALLOWED -> M3.chip(this, getString(R.string.tag_allowed), M3.successContainer, M3.onSuccessContainer)
+                    Store.AppState.BLOCKED -> M3.chip(this, getString(R.string.tag_blocked), M3.errorContainer, M3.onErrorContainer)
+                    Store.AppState.FREE -> M3.chip(this, getString(R.string.tag_free), M3.surfaceContainerHighest, M3.onSurfaceVariant)
+                })
             }
             showTag()
             val row = M3.listItem(this, null, name, trailing = tag, leading = appIcon(pkg)) {
-                val now = store.allowedGames()
-                store.setAllowedGames(if (pkg in now) now - pkg else now + pkg)
-                showTag()
+                val popup = PopupMenu(this, tag)
+                val states = Store.AppState.values()
+                val labels = listOf(R.string.state_allowed, R.string.state_blocked, R.string.state_free)
+                states.forEachIndexed { i, st -> popup.menu.add(0, i, i, getString(labels[i])).apply {
+                    isCheckable = true
+                    isChecked = store.appState(pkg) == st
+                } }
+                popup.menu.setGroupCheckable(0, true, true)
+                popup.setOnMenuItemClickListener { item ->
+                    store.setAppState(pkg, states[item.itemId])
+                    showTag()
+                    true
+                }
+                popup.show()
             }
             rows += name.lowercase() to row
             root.addView(row)
@@ -1199,6 +1192,7 @@ class ParentActivity : Activity() {
             override fun afterTextChanged(s: Editable?) {
                 val q = s?.toString()?.trim()?.lowercase().orEmpty()
                 for ((name, row) in rows) row.visibility = if (q.isEmpty() || q in name) View.VISIBLE else View.GONE
+                otherHeader?.visibility = if (q.isEmpty()) View.VISIBLE else View.GONE
             }
         })
     }

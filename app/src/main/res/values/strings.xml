@@ -338,4 +338,11 @@
     <string name="search_game">Search games</string>
     <string name="tag_allowed">Allowed</string>
     <string name="tag_blocked">Blocked</string>
+    <string name="picker_title">Games and apps</string>
+    <string name="picker_hint">Tap an app to choose: allowed (counts against the time), blocked, or not limited.</string>
+    <string name="other_apps">Other apps</string>
+    <string name="tag_free">Not limited</string>
+    <string name="state_allowed">Allowed (counts against the time)</string>
+    <string name="state_blocked">Blocked</string>
+    <string name="state_free">Not limited</string>
 </resources>
