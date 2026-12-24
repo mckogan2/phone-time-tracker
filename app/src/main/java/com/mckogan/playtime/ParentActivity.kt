@@ -1127,8 +1127,8 @@ class ParentActivity : Activity() {
 
     /**
      * Full-screen picker: every app on the phone with its state, Allowed (counts against the time), Blocked, or
-     * Not limited (not a game). Allowed first, then blocked, then the other apps, with a search box. Tapping an app
-     * opens a menu with the three states; the change applies right away and the list stays put so the search isn't lost.
+     * Not limited (not a game). Allowed first, then blocked, then the other apps, with a search box. Each tap on an app
+     * moves it to the next state right away; the list stays put so the search isn't lost.
      */
     private fun gamesPickerPage(root: LinearLayout) {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -1167,21 +1167,12 @@ class ParentActivity : Activity() {
                 })
             }
             showTag()
+            // Each tap moves to the next state: Allowed → Blocked → Not limited → Allowed.
             val row = M3.listItem(this, null, name, trailing = tag, leading = appIcon(pkg)) {
-                val popup = PopupMenu(this, tag)
                 val states = Store.AppState.values()
-                val labels = listOf(R.string.state_allowed, R.string.state_blocked, R.string.state_free)
-                states.forEachIndexed { i, st -> popup.menu.add(0, i, i, getString(labels[i])).apply {
-                    isCheckable = true
-                    isChecked = store.appState(pkg) == st
-                } }
-                popup.menu.setGroupCheckable(0, true, true)
-                popup.setOnMenuItemClickListener { item ->
-                    store.setAppState(pkg, states[item.itemId])
-                    showTag()
-                    true
-                }
-                popup.show()
+                store.setAppState(pkg, states[(store.appState(pkg).ordinal + 1) % states.size])
+                Ui.tick(this)
+                showTag()
             }
             rows += name.lowercase() to row
             root.addView(row)

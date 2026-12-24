@@ -343,10 +343,7 @@
     <string name="tag_allowed">מותר</string>
     <string name="tag_blocked">חסום</string>
     <string name="picker_title">משחקים ואפליקציות</string>
-    <string name="picker_hint">הקישו על אפליקציה כדי לבחור: מותר (נספר מהזמן), חסום, או בלי הגבלה.</string>
+    <string name="picker_hint">כל הקשה משנה את המצב: מותר (נספר מהזמן), חסום, בלי הגבלה.</string>
     <string name="other_apps">אפליקציות אחרות</string>
     <string name="tag_free">בלי הגבלה</string>
-    <string name="state_allowed">מותר (נספר מהזמן)</string>
-    <string name="state_blocked">חסום</string>
-    <string name="state_free">בלי הגבלה</string>
 </resources>
