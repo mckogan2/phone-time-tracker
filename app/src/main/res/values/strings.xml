@@ -331,4 +331,11 @@
     <string name="no_restricted_games">No restricted games.</string>
     <string name="restricted_title">%1$s isn\'t allowed</string>
     <string name="restricted_subtitle">Pick another game, or ask a parent.</string>
+    <string name="block_game_q">Block %1$s?</string>
+    <string name="block_game">Block</string>
+    <string name="long_press_to_block">Long-press a game to block it.</string>
+    <string name="add_game">Add game</string>
+    <string name="search_game">Search games</string>
+    <string name="tag_allowed">Allowed</string>
+    <string name="tag_blocked">Blocked</string>
 </resources>

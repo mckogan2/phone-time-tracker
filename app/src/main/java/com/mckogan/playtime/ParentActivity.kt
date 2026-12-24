@@ -1,5 +1,7 @@
 package com.mckogan.playtime
 
+import android.text.Editable
+import android.graphics.Color
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
@@ -49,6 +51,8 @@ class ParentActivity : Activity() {
     private var tab: String? = null
     /** Which Settings page is open (null = the Settings home). */
     private var settingsPage: String? = null
+    /** True while the full-screen "which games are allowed" picker is open (Games tab). */
+    private var gamesPicker = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Ui.applyTheme(this)
@@ -87,6 +91,16 @@ class ParentActivity : Activity() {
         if (!keepOpen && !isChangingConfigurations) finish()
     }
 
+    @Deprecated("Activity.onBackPressed is fine for a no-AndroidX app")
+    override fun onBackPressed() {
+        // Back closes the games picker or a settings page before it closes the parent area.
+        when {
+            tab == TAB_GAMES && gamesPicker -> { gamesPicker = false; render() }
+            tab == TAB_SETTINGS && settingsPage != null -> { settingsPage = null; render() }
+            else -> super.onBackPressed()
+        }
+    }
+
     // ---- Frame: top bar, content, bottom navigation ----
 
     private fun render() {
@@ -102,12 +116,17 @@ class ParentActivity : Activity() {
         }
         when (current) {
             TAB_KIDS -> kidsTab(content, guardOn)
-            TAB_GAMES -> gamesTab(content)
+            TAB_GAMES -> if (gamesPicker) gamesPickerPage(content) else gamesTab(content)
             TAB_STATS -> statsTab(content)
             else -> settingsTab(content, guardOn)
         }
 
-        val top = if (page != null) {
+        val top = if (current == TAB_GAMES && gamesPicker) {
+            M3.topBar(this, getString(R.string.allowed_games_pick), R.drawable.ic_arrow_back, getString(R.string.cd_back)) {
+                gamesPicker = false
+                render()
+            }
+        } else if (page != null) {
             M3.topBar(this, pageTitle(page), R.drawable.ic_arrow_back, getString(R.string.cd_back)) {
                 settingsPage = null
                 render()
@@ -151,6 +170,7 @@ class ParentActivity : Activity() {
         ) { id ->
             tab = id
             settingsPage = null
+            gamesPicker = false
             render()
         }
 
@@ -375,17 +395,41 @@ class ParentActivity : Activity() {
             allowSwitch.toggle()
         })
 
-        val all = store.sortByRecentUse(store.games().map { it to label(it) }, { it.first }, { it.second })
+        // Allowed games as a grid of icons, a dashed "Add game" tile, then one row with the number of blocked games.
+        val games = store.games()
         val allowed = store.allowedGames()
-        root.addView(M3.subheader(this, getString(R.string.allowed_games), getString(R.string.edit)) { chooseAllowed() })
-        val allowedRows = all.filter { it.first in allowed }
-        if (allowedRows.isEmpty()) root.addView(intro(getString(R.string.no_allowed_games)))
-        for ((pkg, name) in allowedRows) root.addView(M3.listItem(this, null, name, leading = appIcon(pkg)))
+        val allowedNow = store.sortByRecentUse(games.filter { it in allowed }.map { it to label(it) }, { it.first }, { it.second })
+        root.addView(M3.subheader(this, getString(R.string.allowed_games)))
+        val tiles = allowedNow.map { (pkg, name) ->
+            gameTile(appIcon(pkg, 56), name, M3.onSurface) {
+                AlertDialog.Builder(this)
+                    .setMessage(getString(R.string.block_game_q, name))
+                    .setPositiveButton(R.string.block_game) { _, _ ->
+                        store.setAllowedGames(store.allowedGames() - pkg)
+                        render()
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+            }.also { tile -> tile.setOnClickListener { Toast.makeText(this, R.string.long_press_to_block, Toast.LENGTH_SHORT).show() } }
+        } + gameTile(addTileIcon(), getString(R.string.add_game), M3.primary, null).apply {
+            setOnClickListener { gamesPicker = true; render() }
+        }
+        for (rowTiles in tiles.chunked(4)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPaddingRelative(dp(12), dp(4), dp(12), dp(8)) }
+            for (i in 0 until 4) row.addView(rowTiles.getOrNull(i) ?: View(this), LinearLayout.LayoutParams(0, WRAP, 1f))
+            root.addView(row)
+        }
+        root.addView(intro(getString(if (allowedNow.isEmpty()) R.string.no_allowed_games else R.string.long_press_to_block)))
 
-        root.addView(M3.subheader(this, getString(R.string.restricted_games), getString(R.string.edit)) { chooseAllowed() })
-        val restrictedRows = all.filter { it.first !in allowed }
-        root.addView(intro(getString(if (restrictedRows.isEmpty()) R.string.no_restricted_games else R.string.restricted_hint)))
-        for ((pkg, name) in restrictedRows) root.addView(M3.listItem(this, null, name, leading = appIcon(pkg)))
+        val blocked = games.count { it !in allowed }
+        val count = M3.text(this, blocked.toString(), 22f, M3.error, bold = true)
+        val blockedRow = M3.listItem(this, null, getString(R.string.restricted_games), getString(R.string.restricted_hint),
+            trailing = count, leading = M3.icon(this, R.drawable.ic_block, M3.error)) {
+            gamesPicker = true
+            render()
+        }
+        root.addView(M3.card(this).apply { setPadding(0, 0, 0, 0); addView(blockedRow) },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) })
 
         M3.addDivider(root)
         val auto = M3.switch(this, store.autoGames) {
@@ -430,9 +474,9 @@ class ParentActivity : Activity() {
 
     private fun valueText(value: String) = M3.text(this, value, 15f, M3.onSurfaceVariant)
 
-    private fun appIcon(pkg: String): View = ImageView(this).apply {
+    private fun appIcon(pkg: String, sizeDp: Int = 40): View = ImageView(this).apply {
         runCatching { setImageDrawable(packageManager.getApplicationIcon(pkg)) }
-        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
     }
 
     // ---- Activity (stats) ----
@@ -1092,26 +1136,71 @@ class ParentActivity : Activity() {
             .show()
     }
 
-    /** Ticks the games that are allowed; every other game stays restricted. */
-    private fun chooseAllowed() {
-        val games = store.sortByRecentUse(store.games().map { it to label(it) }, { it.first }, { it.second })
-        if (games.isEmpty()) {
-            Toast.makeText(this, R.string.no_games_timed, Toast.LENGTH_SHORT).show()
-            return
-        }
+    /** One game in the allowed grid: its icon with the name under it. [onLongPress] removes it. */
+    private fun gameTile(icon: View, name: String, color: Int, onLongPress: (() -> Unit)?) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(2), dp(6), dp(2), dp(6))
+        background = M3.ripple(this@ParentActivity, null, 12)
+        addView(icon)
+        addView(M3.text(this@ParentActivity, name, 12f, color).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+            maxLines = 2
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        if (onLongPress != null) setOnLongClickListener { onLongPress(); true }
+    }
+
+    private fun addTileIcon() = FrameLayout(this).apply {
+        background = M3.shape(this@ParentActivity, Color.TRANSPARENT, 14, M3.outline)
+        addView(M3.icon(this@ParentActivity, R.drawable.ic_add, M3.primary), FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+        layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+    }
+
+    /**
+     * Full-screen picker: every game with an "Allowed" or "Blocked" tag, allowed first, with a search box.
+     * Tapping a game flips it right away; the list stays as it is so the search isn't lost.
+     */
+    private fun gamesPickerPage(root: LinearLayout) {
         val allowed = store.allowedGames()
-        val checked = games.map { it.first in allowed }.toBooleanArray()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.allowed_games_pick)
-            .setMultiChoiceItems(games.map { it.second }.toTypedArray(), checked) { _, i, isChecked -> checked[i] = isChecked }
-            .setPositiveButton(R.string.save) { _, _ ->
-                // Keep allowed apps that aren't games right now (e.g. uninstalled) so reinstalling keeps them allowed.
-                val shown = games.map { it.first }.toSet()
-                store.setAllowedGames(allowed - shown + games.filterIndexed { i, _ -> checked[i] }.map { it.first })
-                render()
+        val games = store.sortByRecentUse(store.games().map { it to label(it) }, { it.first }, { it.second })
+            .sortedBy { it.first !in allowed }
+        val search = EditText(this).apply {
+            hint = getString(R.string.search_game)
+            setSingleLine()
+            background = M3.shape(this@ParentActivity, M3.surfaceContainerHighest, 26)
+            setPaddingRelative(dp(20), 0, dp(20), 0)
+            setTextColor(M3.onSurface)
+            setHintTextColor(M3.onSurfaceVariant)
+        }
+        root.addView(search, LinearLayout.LayoutParams(MATCH, dp(52)).apply { setMargins(dp(16), dp(4), dp(16), dp(8)) })
+        if (games.isEmpty()) root.addView(intro(getString(R.string.no_games_timed)))
+        val rows = mutableListOf<Pair<String, View>>()
+        for ((pkg, name) in games) {
+            val tag = FrameLayout(this)
+            fun showTag() {
+                tag.removeAllViews()
+                val on = pkg in store.allowedGames()
+                tag.addView(if (on) M3.chip(this, getString(R.string.tag_allowed), M3.successContainer, M3.onSuccessContainer)
+                    else M3.chip(this, getString(R.string.tag_blocked), M3.errorContainer, M3.onErrorContainer))
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+            showTag()
+            val row = M3.listItem(this, null, name, trailing = tag, leading = appIcon(pkg)) {
+                val now = store.allowedGames()
+                store.setAllowedGames(if (pkg in now) now - pkg else now + pkg)
+                showTag()
+            }
+            rows += name.lowercase() to row
+            root.addView(row)
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val q = s?.toString()?.trim()?.lowercase().orEmpty()
+                for ((name, row) in rows) row.visibility = if (q.isEmpty() || q in name) View.VISIBLE else View.GONE
+            }
+        })
     }
 
     private fun chooseMyApps() {

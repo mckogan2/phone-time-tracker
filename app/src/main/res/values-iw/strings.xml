@@ -335,4 +335,11 @@
     <string name="no_restricted_games">אין משחקים חסומים.</string>
     <string name="restricted_title">%1$s לא מותר</string>
     <string name="restricted_subtitle">בחרו משחק אחר, או בקשו מהורה.</string>
+    <string name="block_game_q">לחסום את %1$s?</string>
+    <string name="block_game">לחסום</string>
+    <string name="long_press_to_block">לחיצה ארוכה על משחק כדי לחסום אותו.</string>
+    <string name="add_game">הוספת משחק</string>
+    <string name="search_game">חיפוש משחק</string>
+    <string name="tag_allowed">מותר</string>
+    <string name="tag_blocked">חסום</string>
 </resources>
